@@ -18,10 +18,31 @@ from typing import Iterable, Mapping
 from .types import Chunk
 
 _FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
+_TEST_DIRS = {"tests", "testing"}
+_VENDOR_DIRS = {"_vendor", "vendor", "vendored", "extern", "externals", "third_party"}
 
 
 def content_hash(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8", errors="replace")).hexdigest()
+
+
+def is_skipped_path(path: str, exclude_tests: bool = True) -> bool:
+    """True for vendored code and (by default) test files, which are not indexed.
+
+    ``test`` as a directory name is kept on purpose: ``django/test/`` is library code.
+    """
+    parts = path.split("/")
+    dirs, name = parts[:-1], parts[-1]
+    if any(d in _VENDOR_DIRS for d in dirs):
+        return True
+    if exclude_tests and (
+        any(d in _TEST_DIRS for d in dirs)
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or name == "conftest.py"
+    ):
+        return True
+    return False
 
 
 def _start_line(node: ast.AST) -> int:
@@ -78,9 +99,10 @@ def chunk_file(path: str, source: str) -> list[Chunk]:
     return _container_chunks(path, lines, tree.body, range(1, len(lines) + 1), "", "<module>")
 
 
-def chunk_repo(files: Mapping[str, str]) -> list[Chunk]:
-    """Chunk every file of a snapshot ({path: source})."""
+def chunk_repo(files: Mapping[str, str], exclude_tests: bool = True) -> list[Chunk]:
+    """Chunk every file of a snapshot ({path: source}), skipping tests and vendored code."""
     chunks: list[Chunk] = []
     for path in sorted(files):
-        chunks.extend(chunk_file(path, files[path]))
+        if not is_skipped_path(path, exclude_tests):
+            chunks.extend(chunk_file(path, files[path]))
     return chunks

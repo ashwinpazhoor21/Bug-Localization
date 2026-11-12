@@ -1,4 +1,4 @@
-from codelocator.chunker import chunk_file
+from codelocator.chunker import chunk_file, chunk_repo, is_skipped_path
 
 SOURCE = '''\
 """Module docstring."""
@@ -86,3 +86,20 @@ def test_content_hash_depends_on_text_only():
     a = chunk_file("a.py", "def f():\n    return 1\n")[0]
     b = chunk_file("b/c.py", "def f():\n    return 1\n")[0]
     assert a.content_hash == b.content_hash
+
+
+def test_skip_rules():
+    assert is_skipped_path("tests/test_views.py")
+    assert is_skipped_path("src/pkg/tests/helpers.py")
+    assert is_skipped_path("testing/python/approx.py")  # pytest's own tests
+    assert is_skipped_path("pkg/conftest.py")
+    assert is_skipped_path("requests/packages/urllib3/_vendor/six.py")
+    assert is_skipped_path("astropy/extern/ply/lex.py")
+    assert not is_skipped_path("django/test/client.py")  # library code
+    assert not is_skipped_path("src/_pytest/python.py")
+    assert not is_skipped_path("tests/x.py", exclude_tests=False)
+
+
+def test_chunk_repo_skips_tests():
+    files = {"pkg/a.py": "def f():\n    pass\n", "tests/test_a.py": "def test_f():\n    pass\n"}
+    assert {c.file for c in chunk_repo(files)} == {"pkg/a.py"}
