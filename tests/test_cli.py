@@ -40,6 +40,7 @@ def test_search_builds_index_and_prints_table(capsys, plain_repo):
     assert "bm25" in lines[0] or "hybrid" in lines[0]
     assert lines[2].split()[:3] == ["#", "Score", "File"]
     assert lines[3].split()[0] == "1" and "pkg/http.py" in lines[3] and "parse_http_date" in lines[3]
+    assert 'Why #1: matched "http", "date", "header"' in out
 
 
 def test_search_uses_nearest_index_above_cwd(capsys, plain_repo, monkeypatch):
@@ -55,7 +56,8 @@ def test_search_json_shape(capsys, plain_repo):
     assert set(data) >= {"repo", "method", "query", "n_chunks", "results"}
     assert data["query"] == "http date" and data["repo"] == str(plain_repo.resolve())
     (r,) = data["results"]
-    assert set(r) >= {"rank", "file", "score", "symbol", "start_line", "end_line"}
+    assert set(r) >= {"rank", "file", "score", "symbol", "start_line", "end_line", "matched_terms"}
+    assert r["matched_terms"] == ["http", "date"]
     assert (r["rank"], r["file"], r["symbol"]) == (1, "pkg/http.py", "parse_http_date")
 
 

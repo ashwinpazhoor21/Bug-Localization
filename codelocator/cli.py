@@ -14,6 +14,7 @@ import json
 import sys
 from pathlib import Path
 
+from .explain import matched_terms
 from .index import RepoIndex
 from .locator import Locator, default_method, find_root, resolve_method
 from .methods import METHODS
@@ -58,12 +59,24 @@ def _open_locator(args: argparse.Namespace) -> Locator:
     return Locator(root, method=args.method, include_tests=args.include_tests, progress=_progress)
 
 
-def _result_rows(results: list[SearchResult]) -> list[dict]:
-    return [
-        {"rank": i, "file": r.file, "score": round(r.score, 5), "symbol": r.best_symbol,
-         "start_line": r.best_lines[0], "end_line": r.best_lines[1]}
-        for i, r in enumerate(results, 1)
-    ]
+def _result_rows(loc: Locator, text: str, results: list[SearchResult]) -> list[dict]:
+    rows = []
+    for i, r in enumerate(results, 1):
+        chunk = loc.best_chunk(r)
+        rows.append({
+            "rank": i, "file": r.file, "score": round(r.score, 5), "symbol": r.best_symbol,
+            "start_line": r.best_lines[0], "end_line": r.best_lines[1],
+            "matched_terms": matched_terms(text, chunk) if chunk else [],
+        })
+    return rows
+
+
+def _why(row: dict, limit: int = 8) -> str:
+    terms = row["matched_terms"]
+    if not terms:
+        return "no shared words (ranked by meaning only)"
+    more = f" and {len(terms) - limit} more" if len(terms) > limit else ""
+    return "matched " + ", ".join(f'"{t}"' for t in terms[:limit]) + more
 
 
 def _print_table(loc: Locator, rows: list[dict]) -> None:
@@ -81,6 +94,7 @@ def _print_table(loc: Locator, rows: list[dict]) -> None:
         cells = [row[0].rjust(widths[0]), row[1].rjust(widths[1]),
                  *(c.ljust(w) for c, w in zip(row[2:], widths[2:]))]
         print("  " + "  ".join(cells).rstrip())
+    print(f"\n  Why #1: {_why(rows[0])}")
 
 
 def cmd_search(args: argparse.Namespace) -> int:
@@ -90,7 +104,7 @@ def cmd_search(args: argparse.Namespace) -> int:
         return 2
     loc = _open_locator(args)
     results = loc.search(text, k=args.k)
-    rows = _result_rows(results)
+    rows = _result_rows(loc, text, results)
     if args.json:
         out = {"repo": str(loc.root), "method": loc.method, "query": text,
                "n_chunks": len(loc.chunks), "results": rows}
