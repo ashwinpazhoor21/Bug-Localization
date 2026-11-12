@@ -209,8 +209,9 @@ def cmd_ui(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         launcher = Path(tmp) / "codelocator_app.py"
         launcher.write_text("from codelocator.webapp import main\n\nmain()\n")
+        # Usage statistics are off: nothing about the user's code or searches leaves the machine.
         cmd = [sys.executable, "-m", "streamlit", "run", str(launcher),
-               "--server.port", str(args.port)]
+               "--server.port", str(args.port), "--browser.gatherUsageStats", "false"]
         if args.headless:
             cmd += ["--server.headless", "true"]
         cmd += ["--", "--repo", str(root)]

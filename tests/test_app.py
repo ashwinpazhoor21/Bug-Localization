@@ -42,6 +42,7 @@ def test_ui_command_launches_streamlit(monkeypatch, plain_repo):
     assert cmd[1:4] == ["-m", "streamlit", "run"]
     assert cmd[-3:] == ["--", "--repo", str(plain_repo.resolve())]
     assert "--server.headless" in cmd and "8599" in cmd
+    assert cmd[cmd.index("--browser.gatherUsageStats") + 1] == "false"
     assert "from codelocator.webapp import main" in launcher
     assert str(Path(__file__).resolve().parent.parent) in env["PYTHONPATH"]
 
