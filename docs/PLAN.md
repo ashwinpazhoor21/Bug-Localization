@@ -66,7 +66,8 @@ Phase 5, and Phases 6 and 8 (about 40 hours). The demo can shrink to the CLI.
 | 3 | Done | BM25 on 150 issues: Acc@1 43.3, Acc@5 71.3, Acc@10 80.7, MRR 56.2 |
 | 4 | Done | CodeRankEmbed: Acc@1 51.3, Acc@5 78.7, MRR 64.0; MiniLM: Acc@1 35.3, Acc@5 71.3, MRR 51.5 |
 | 5 | Done | Hybrid (BM25 + CodeRankEmbed): Acc@1 50.7, Acc@5 82.0, MRR 65.0; with report hints: Acc@1 49.3, Acc@5 84.0, MRR 64.5 |
-| 6–8 | Not started | |
+| 6 | Done | Tables, examples and findings regenerate with `python scripts/run_all.py`; hybrid beats BM25 but not CodeRankEmbed alone, and the gain is not largest on low-overlap reports |
+| 7–8 | Not started | |
 
 ## Research findings that shape the plan
 
@@ -343,7 +344,15 @@ Findings while checking:
 | Pick and write up 5–10 worked examples | 1.5 |
 | One ablation (fusion weights or aggregation variant) | 1 |
 
-**Done when:** all tables and examples regenerate with one command.
+**Done when:** all tables and examples regenerate with one command. (Met: `python scripts/run_all.py` runs whatever is missing and rewrites `results/tables.md` and `results/examples.md` in a few seconds when every run is saved. Answer in `results/findings.md`.)
+
+Findings while checking:
+- Hypothesis, part 1: hybrid beats BM25 (Acc@1 +7.3, interval +1.3 to +14.0; MRR +8.8) but not CodeRankEmbed alone (Acc@1 -0.7, Acc@5 +3.3, both inside the noise). BM25 + MiniLM does beat both of its parts.
+- Hypothesis, part 2: not supported. Hybrid's MRR gain over BM25 is +9.7 / +6.5 / +10.1 for the low / mid / high word-overlap thirds, and its Acc@1 gain is largest on the high third.
+- Equal-weight RRF creates exact ties (1st + 2nd vs 2nd + 1st): 15 issues tie at the top and ties are broken by file name. Breaking them by a component's rank would give Acc@1 52.0 to 52.7.
+- Hints hurt Acc@1 because hinted files deep in both lists still collect two small RRF terms; cutting the lists at 50 before fusing (`hybrid-hints-depth50`) gives Acc@1 52.0, Acc@5 85.3. Both this and the ablations below were evaluated on the same issues, so they are optimistic.
+- Ablation (aggregation): sum of the three best chunks beats max for BM25 (Acc@1 48.7 vs 43.3) and CodeRankEmbed (53.3 vs 51.3, Acc@5 84.0 vs 78.7). Ablation (fusion weights, re-fused offline from saved top-50 lists, exact for the live 1 / 1 run): unequal weights do better than 1 / 1 at Acc@1 in both directions.
+- Full rerun cost from nothing: about 1 hour 45 minutes, an hour of it CodeRankEmbed embedding.
 
 ---
 
