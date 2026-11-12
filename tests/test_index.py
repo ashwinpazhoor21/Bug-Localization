@@ -108,8 +108,7 @@ def test_progress_callback(repo):
     assert [s[:2] for s in seen] == [(1, 3), (2, 3), (3, 3)]
 
 
-def test_git_status_untouched_except_index_folder(git_repo):
+def test_git_status_untouched_after_indexing(git_repo):
     RepoIndex.open(git_repo)
-    status = git(git_repo, "status", "--porcelain", "--untracked-files=all").splitlines()
-    assert all(line.endswith(tuple(f".codelocator/{n}" for n in (MANIFEST, CHUNKS)))
-               for line in status)
+    assert git(git_repo, "status", "--porcelain", "--untracked-files=all") == ""
+    assert ".codelocator/" in (git_repo / ".git" / "info" / "exclude").read_text().splitlines()

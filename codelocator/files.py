@@ -95,3 +95,28 @@ def find_source_files(root: str | Path, include_tests: bool = False,
 def read_text(root: Path, path: str) -> str:
     return (root / path).read_bytes().decode("utf-8", errors="replace")
 
+
+
+def add_git_exclude(root: str | Path, pattern: str = INDEX_DIR_NAME + "/") -> bool:
+    """Add ``pattern`` to the repo's ``.git/info/exclude`` (git's local ignore list).
+
+    This keeps the index out of ``git status`` without editing the project's
+    ``.gitignore``. Returns True if the line was added, False if it was already
+    there or ``root`` is not in a git repo. ``--git-path`` resolves the right
+    file for worktrees too, where ``.git`` is a file rather than a folder.
+    """
+    root = Path(root)
+    out = _git(root, "rev-parse", "--git-path", "info/exclude")
+    if not out:
+        return False
+    path = Path(out.decode().strip())
+    if not path.is_absolute():
+        path = root / path
+    existing = path.read_text() if path.exists() else ""
+    if pattern in (line.strip() for line in existing.splitlines()):
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sep = "" if not existing or existing.endswith("\n") else "\n"
+    with path.open("a") as f:
+        f.write(f"{sep}{pattern}\n")
+    return True

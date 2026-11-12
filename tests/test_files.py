@@ -1,6 +1,6 @@
 from conftest import git, write
 
-from codelocator.files import find_source_files, is_git_repo, load_excludes
+from codelocator.files import add_git_exclude, find_source_files, is_git_repo, load_excludes
 
 
 def test_plain_folder_skips_tests_hidden_dirs_and_venvs(plain_repo):
@@ -44,3 +44,26 @@ def test_index_folder_is_never_listed(plain_repo):
     write(plain_repo, {".codelocator/x.py": "x = 1\n"})
     git(plain_repo, "init", "-q")
     assert all(not p.startswith(".codelocator/") for p in find_source_files(plain_repo))
+
+
+def test_add_git_exclude_once(git_repo):
+    exclude = git_repo / ".git" / "info" / "exclude"
+    exclude.write_text("# local ignores\n*.log")  # no trailing newline
+    assert add_git_exclude(git_repo)
+    assert not add_git_exclude(git_repo)
+    assert exclude.read_text() == "# local ignores\n*.log\n.codelocator/\n"
+
+
+def test_add_git_exclude_from_subdirectory_and_worktree(git_repo, tmp_path):
+    assert add_git_exclude(git_repo / "pkg")
+    assert ".codelocator/" in (git_repo / ".git" / "info" / "exclude").read_text()
+    wt = tmp_path / "wt"
+    git(git_repo, "worktree", "add", "-q", str(wt))
+    assert not add_git_exclude(wt)  # worktrees share the main repo's info/exclude
+    write(wt, {".codelocator/manifest.json": "{}"})
+    assert git(wt, "status", "--porcelain") == ""
+
+
+def test_add_git_exclude_outside_git(plain_repo):
+    assert not add_git_exclude(plain_repo)
+    assert not (plain_repo / ".git").exists()

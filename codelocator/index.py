@@ -29,7 +29,7 @@ from typing import Callable
 
 from . import __version__
 from .chunker import MAX_CHUNK_CHARS, chunk_file, is_skipped_path
-from .files import INDEX_DIR_NAME, find_source_files, is_git_repo, load_excludes
+from .files import INDEX_DIR_NAME, add_git_exclude, find_source_files, is_git_repo, load_excludes
 from .types import Chunk
 
 FORMAT = 1
@@ -126,7 +126,9 @@ class RepoIndex:
         return idx, stats
 
     def save(self) -> None:
-        self.dir.mkdir(exist_ok=True)
+        if not self.dir.exists():
+            self.dir.mkdir()
+            add_git_exclude(self.root)
         self.updated_at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         lines = [
             json.dumps({"file": c.file, "symbol": c.symbol, "start_line": c.start_line,
