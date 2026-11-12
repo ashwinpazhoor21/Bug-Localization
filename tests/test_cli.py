@@ -30,8 +30,10 @@ def test_index_remembers_include_tests(capsys, plain_repo):
     assert not RepoIndex.load(plain_repo).include_tests
 
 
-def test_index_rejects_missing_folder(capsys, tmp_path):
+def test_commands_reject_missing_folder(capsys, tmp_path):
     code, _, err = run(capsys, "index", str(tmp_path / "nope"))
+    assert code == 2 and "not a folder" in err
+    code, _, err = run(capsys, "search", "--repo", str(tmp_path / "nope"), "bug")
     assert code == 2 and "not a folder" in err
 
 

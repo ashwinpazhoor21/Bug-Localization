@@ -114,6 +114,9 @@ def cmd_search(args: argparse.Namespace) -> int:
     if not text.strip():
         print("error: empty bug report", file=sys.stderr)
         return 2
+    if not Path(args.repo).expanduser().is_dir():
+        print(f"error: not a folder: {args.repo}", file=sys.stderr)
+        return 2
     loc = _open_locator(args)
     stale = [] if loc.built_stats else loc.stale_files()
     if stale:
