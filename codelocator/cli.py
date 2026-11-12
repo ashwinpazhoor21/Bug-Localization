@@ -3,6 +3,7 @@
     codelocator index [PATH]            build or update the index of a repo
     codelocator search "TEXT"           rank files for a bug report
     codelocator show N                  print the code of result N of the last search
+    codelocator ui [PATH]               open the web app for a repo
     pytest 2>&1 | codelocator search -  read the report (a stack trace) from stdin
 
 ``search`` and ``show`` use the nearest indexed folder at or above the
@@ -16,7 +17,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from .explain import chunk_line_numbers, highlight, matched_terms
@@ -189,6 +192,35 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# ui
+# --------------------------------------------------------------------------- #
+def cmd_ui(args: argparse.Namespace) -> int:
+    try:
+        import streamlit  # noqa: F401
+    except ImportError:
+        print("error: the web app needs Streamlit: pip install 'codelocator[app]'", file=sys.stderr)
+        return 2
+    root = find_root(args.path)
+    # Streamlit runs a script file. A two-line launcher in a temp folder imports the
+    # app from the package, so this works without the source checkout's app.py.
+    pkg_parent = str(Path(__file__).resolve().parent.parent)
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+        p for p in (pkg_parent, os.environ.get("PYTHONPATH")) if p)}
+    with tempfile.TemporaryDirectory() as tmp:
+        launcher = Path(tmp) / "codelocator_app.py"
+        launcher.write_text("from codelocator.webapp import main\n\nmain()\n")
+        cmd = [sys.executable, "-m", "streamlit", "run", str(launcher),
+               "--server.port", str(args.port)]
+        if args.headless:
+            cmd += ["--server.headless", "true"]
+        cmd += ["--", "--repo", str(root)]
+        try:
+            return subprocess.call(cmd, env=env)
+        except KeyboardInterrupt:
+            return 0
+
+
+# --------------------------------------------------------------------------- #
 def _method(name: str) -> str:
     try:
         return resolve_method(name)
@@ -221,6 +253,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("n", type=int, help="result number")
     p.add_argument("--repo", default=".", help="repo folder (default: nearest indexed folder)")
     p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("ui", help="open the web app")
+    p.add_argument("path", nargs="?", default=".", help="repo folder (default: nearest indexed folder)")
+    p.add_argument("--port", type=int, default=8501)
+    p.add_argument("--headless", action="store_true", help="do not open a browser")
+    p.set_defaults(func=cmd_ui)
     return ap
 
 

@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from codelocator.chunker import chunk_file
+from codelocator.cli import main
 from codelocator.render import snippet_html
 
 APP = Path(__file__).resolve().parent.parent / "app.py"
@@ -24,6 +25,25 @@ def test_snippet_html_without_source_or_after_edit():
     assert "changed since it was indexed" not in snippet_html(c, None, [])
     assert "changed since it was indexed" in snippet_html(c, "def g():\n    pass\n", [])
     assert "1 more lines" in snippet_html(c, source, [], max_lines=1)
+
+
+def test_ui_command_launches_streamlit(monkeypatch, plain_repo):
+    pytest.importorskip("streamlit")
+    calls = []
+
+    def fake_call(cmd, env):
+        launcher = Path(cmd[4])
+        calls.append((cmd, launcher.read_text(), env))
+        return 0
+
+    monkeypatch.setattr("subprocess.call", fake_call)
+    assert main(["ui", str(plain_repo), "--port", "8599", "--headless"]) == 0
+    (cmd, launcher, env), = calls
+    assert cmd[1:4] == ["-m", "streamlit", "run"]
+    assert cmd[-3:] == ["--", "--repo", str(plain_repo.resolve())]
+    assert "--server.headless" in cmd and "8599" in cmd
+    assert "from codelocator.webapp import main" in launcher
+    assert str(Path(__file__).resolve().parent.parent) in env["PYTHONPATH"]
 
 
 @pytest.fixture
