@@ -26,9 +26,10 @@ def _dense_minilm() -> Retriever:
     return DenseRetriever(MINILM, "dense-minilm")
 
 
-def _dense_coderank() -> Retriever:
+def _dense_coderank(aggregation: str = "max") -> Retriever:
     from .dense import CODERANK, DenseRetriever
-    return DenseRetriever(CODERANK, "dense-coderank")
+    name = "dense-coderank" if aggregation == "max" else f"dense-coderank-{aggregation}"
+    return DenseRetriever(CODERANK, name, aggregation=aggregation)
 
 
 def _hybrid(dense: str = "coderank", hints: bool = False, name: str = "hybrid") -> Retriever:
@@ -55,6 +56,7 @@ METHODS: dict[str, Callable[[], Retriever]] = {
     "bm25-sum3": _bm25_sum3,
     "dense-minilm": _dense_minilm,
     "dense-coderank": _dense_coderank,
+    "dense-coderank-sum3": lambda: _dense_coderank("sum3"),
     "hybrid": _hybrid,
     "hybrid-minilm": lambda: _hybrid("minilm", name="hybrid-minilm"),
     "hybrid-hints": lambda: _hybrid(hints=True, name="hybrid-hints"),
