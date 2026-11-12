@@ -17,7 +17,7 @@ CS 410 (Text Information Systems), Fall 2026 course project. Ashwin Pazhoor (`pa
 | 1 | Setup and data (SWE-bench Lite loader, ground truth, frozen subset) | Done |
 | 2 | Chunking and tokenization | Done |
 | 3 | BM25 baseline and evaluation harness | Done |
-| 4 | Semantic retrieval | Not started |
+| 4 | Semantic retrieval | Done |
 | 5 | Hybrid ranking and bug-report processing | Not started |
 | 6 | Experiments and analysis | Not started |
 | 7 | Demo app | Not started |
@@ -76,14 +76,25 @@ python scripts/verify_data.py            # clones repos on first run, checks eve
 # Run a method on the subset and print the results table
 python -m codelocator.evaluate --method bm25
 python scripts/report.py                 # add --by-repo for per-repository tables
+
+# Embedding methods need the dense extra (sentence-transformers, torch)
+pip install -e ".[dense]"
+python -m codelocator.evaluate --method dense-minilm
+python -m codelocator.evaluate --method dense-coderank
 ```
+
+Embeddings are cached under `data/cache/embeddings/`, one directory per model
+and truncation setting. Set `CODELOCATOR_DEVICE=cpu` to avoid the GPU (the
+default is Apple MPS or CUDA when available).
 
 ## How it works
 
 1. **Snapshot.** For each issue, list every `.py` file at the pre-fix commit (`codelocator/data.py`).
 2. **Chunk.** Split each file into functions, methods, class headers and a module-level remainder using Python's `ast` module (`codelocator/chunker.py`). Test files and vendored code are not indexed; no gold file in SWE-bench Lite lives in either. Chunks over 50K characters (data tables) are cut at a line boundary.
 3. **Tokenize.** Split identifiers on underscores and case changes, keep the full identifier as an extra term, and drop keywords and common English words (`codelocator/tokenizer.py`).
-4. **Retrieve.** Score every chunk against the bug report with BM25 (`codelocator/bm25.py`), then score each file by its best chunk (`codelocator/aggregate.py`). Semantic and hybrid retrieval come in Phases 4–5.
+4. **Retrieve.** Score every chunk against the bug report with BM25 (`codelocator/bm25.py`) or by cosine similarity of embeddings (`codelocator/dense.py`), then score each file by its best chunk (`codelocator/aggregate.py`). Hybrid retrieval comes in Phase 5.
+   - Dense retrieval embeds the file path plus the chunk code. Long chunks are head-truncated (first 256 tokens for MiniLM, 1024 for CodeRankEmbed), which keeps the signature and docstring. CodeRankEmbed queries get the prefix `Represent this query for searching relevant code: `.
+   - Each distinct chunk text is embedded once per model and cached on disk (`codelocator/cache.py`): the 150 snapshots have 1.64M chunks but only about 147K distinct ones.
 5. **Evaluate.** Compare the ranked files with the files the real fix changed (`codelocator/metrics.py`, `codelocator/evaluate.py`). Per-issue results are saved to `results/runs/<method>.jsonl`.
 
 ## Metrics
@@ -101,6 +112,12 @@ On the 150-issue subset (all numbers in %):
 | Method | Acc@1 | Acc@3 | Acc@5 | Acc@10 | MRR |
 |---|---|---|---|---|---|
 | BM25 | 43.3 | 65.3 | 71.3 | 80.7 | 56.2 |
+| Dense, all-MiniLM-L6-v2 | 35.3 | 62.0 | 71.3 | 81.3 | 51.5 |
+| Dense, CodeRankEmbed | 51.3 | 72.7 | 78.7 | 87.3 | 64.0 |
+
+A full cold run takes about 6 minutes for MiniLM and 55 minutes for
+CodeRankEmbed on an Apple-silicon laptop (MPS), almost all of it embedding. A
+second run reads every vector from the cache and takes about 4 minutes.
 
 Published reference points on SWE-bench Lite (SweRank, 2025): BM25 file Acc@1 38.7 and Acc@5 61.7; CodeRankEmbed 52.6 and 84.7.
 
@@ -113,9 +130,12 @@ codelocator/
   chunker.py     AST-based chunking and skip rules
   tokenizer.py   code-aware tokenizer
   bm25.py        BM25 retriever
+  dense.py       embedding retriever and per-model settings
+  cache.py       on-disk embedding cache
   aggregate.py   chunk scores to ranked files
   metrics.py     Acc@k, MRR, MAP
   evaluate.py    runs a method over the subset
+  methods.py     registry of methods by name
 scripts/
   make_subset.py   build subset.json
   verify_data.py   Phase 1 data check
