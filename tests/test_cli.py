@@ -95,3 +95,21 @@ def test_search_empty_stdin(capsys, plain_repo, monkeypatch):
     monkeypatch.setattr("sys.stdin", io.StringIO("  \n"))
     code, _, err = run(capsys, "search", "--repo", str(plain_repo), "-")
     assert code == 2 and "empty bug report" in err
+
+
+def test_search_warns_on_stale_index(capsys, plain_repo):
+    run(capsys, "index", str(plain_repo))
+    code, _, err = run(capsys, "search", "--repo", str(plain_repo), "http date")
+    assert err == ""
+    (plain_repo / "pkg" / "http.py").write_text("def parse_http_date(v):\n    return None\n")
+    code, out, err = run(capsys, "search", "--repo", str(plain_repo), "http date")
+    assert code == 0 and "1 file(s) changed" in err and "codelocator index" in err
+    assert "pkg/http.py" in out  # the stale index still answers
+    _, out, _ = run(capsys, "search", "--repo", str(plain_repo), "--json", "http date")
+    assert json.loads(out)["stale_files"] == ["pkg/http.py"]
+
+
+def test_search_warns_when_tests_were_not_indexed(capsys, plain_repo):
+    run(capsys, "index", str(plain_repo))
+    _, _, err = run(capsys, "search", "--repo", str(plain_repo), "--include-tests", "http date")
+    assert "--include-tests" in err

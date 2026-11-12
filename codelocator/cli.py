@@ -104,11 +104,18 @@ def cmd_search(args: argparse.Namespace) -> int:
         print("error: empty bug report", file=sys.stderr)
         return 2
     loc = _open_locator(args)
+    stale = [] if loc.built_stats else loc.stale_files()
+    if stale:
+        print(f"warning: {len(stale)} file(s) changed since the last index "
+              f"(e.g. {stale[0]}); run `codelocator index` to update", file=sys.stderr)
+    if loc.missing_tests:
+        print("warning: the index has no test files; run `codelocator index --include-tests`",
+              file=sys.stderr)
     results = loc.search(text, k=args.k)
     rows = _result_rows(loc, text, results)
     if args.json:
         out = {"repo": str(loc.root), "method": loc.method, "query": text,
-               "n_chunks": len(loc.chunks), "results": rows}
+               "n_chunks": len(loc.chunks), "stale_files": stale, "results": rows}
         print(json.dumps(out, indent=2))
     else:
         _print_table(loc, rows)
