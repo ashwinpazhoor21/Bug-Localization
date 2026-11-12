@@ -33,7 +33,7 @@ TAGS = ROOT / "results" / "issues.jsonl"
 OUT = ROOT / "results" / "tables.md"
 
 MAIN = ["bm25", "dense-minilm", "dense-coderank", "hybrid", "hybrid-hints"]
-EXTRA = ["hybrid-minilm", "hints"]  # overall tables only
+EXTRA = ["hybrid-minilm", "hybrid-hints-depth50", "hints", "bm25-sum3", "dense-coderank-sum3"]  # overall tables only
 COLS = [*(f"acc@{k}" for k in KS), "mrr", "map"]
 COL_NAMES = {**{f"acc@{k}": f"Acc@{k}" for k in KS}, "mrr": "MRR", "map": "MAP"}
 SEED = 410
@@ -172,11 +172,13 @@ def build(runs: dict[str, dict[str, dict]], tags: dict[str, dict]) -> str:
     overall = methods + [m for m in EXTRA if m in runs and id_set <= runs[m].keys()]
     out += ["## Overall", "",
             "`hints` ranks only the files the report points at (path, traceback frame, module or a "
-            "named function or class); every other file counts as not found.", "",
+            "named function or class); every other file counts as not found. `hybrid-hints-depth50` "
+            "and the two `-sum3` rows were added after the main runs (see the ablations).", "",
             md_table(["Method", "n", *(COL_NAMES[c] for c in COLS)], metric_rows(runs, overall, ids)), ""]
 
     pairs = [(a, b) for a, b in [("dense-coderank", "bm25"), ("hybrid", "bm25"), ("hybrid", "dense-coderank"),
-                                 ("hybrid-hints", "hybrid"), ("hybrid-hints", "bm25")]
+                                 ("hybrid-hints", "hybrid"), ("hybrid-hints", "bm25"),
+                                 ("hybrid-hints-depth50", "hybrid")]
              if a in runs and b in runs]
     out += ["## Paired differences", "",
             "Mean per-issue difference, with a 95% paired bootstrap interval (10,000 resamples). "
