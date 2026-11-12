@@ -53,7 +53,7 @@ def test_every_registered_method_resolves():
     for name in METHODS:
         assert resolve_method(name) == name
     assert resolve_method(None) == default_method()
-    assert default_method() == ("hybrid" if "hybrid" in METHODS else "bm25")
+    assert default_method() == "bm25"  # set by the conftest fixture
     with pytest.raises(ValueError):
         resolve_method("no-such-method")
 
@@ -66,3 +66,35 @@ def test_find_root_walks_up_to_the_index(plain_repo):
 
 def test_empty_folder(tmp_path):
     assert Locator(tmp_path).search("anything") == []
+
+
+def test_default_method_without_override(monkeypatch):
+    monkeypatch.delenv("CODELOCATOR_METHOD")
+    assert default_method() == ("hybrid" if "hybrid" in METHODS else "bm25")
+
+
+def test_bad_override_is_reported(monkeypatch):
+    monkeypatch.setenv("CODELOCATOR_METHOD", "nope")
+    with pytest.raises(ValueError):
+        default_method()
+
+
+def test_main_methods_default_first():
+    from codelocator.locator import main_methods
+
+    assert main_methods() == ["bm25", "bm25-sum3"]
+
+
+def test_embeddings_cached_inside_the_repo(plain_repo, monkeypatch):
+    from codelocator import cache
+    from codelocator.bm25 import BM25Retriever
+
+    seen = []
+
+    def fake_get_method(name):
+        seen.append(cache.cache_dir())
+        return BM25Retriever()
+
+    monkeypatch.setattr("codelocator.locator.get_method", fake_get_method)
+    Locator(plain_repo).search("http date")
+    assert seen == [plain_repo.resolve() / ".codelocator" / "embeddings"]

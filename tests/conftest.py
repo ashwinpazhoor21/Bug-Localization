@@ -4,6 +4,15 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def keyword_methods_only(monkeypatch):
+    """Keep tests off the embedding models: BM25 is the default and the only "main" methods."""
+    from codelocator import locator
+
+    monkeypatch.setenv("CODELOCATOR_METHOD", "bm25")
+    monkeypatch.setattr(locator, "MAIN_METHODS", ("bm25", "bm25-sum3"))
+
+
 def git(root: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-C", str(root), "-c", "user.email=t@t", "-c", "user.name=t", *args],

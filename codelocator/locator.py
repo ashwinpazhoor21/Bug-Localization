@@ -11,8 +11,10 @@ method added there works here without changes.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from .cache import use_cache_dir
 from .files import INDEX_DIR_NAME
 from .index import MANIFEST, Progress, RepoIndex, UpdateStats
 from .methods import METHODS, get_method
@@ -22,8 +24,27 @@ from .types import Chunk, Retriever, SearchResult
 ALIASES = {"dense": "dense-coderank", "keyword": "bm25", "semantic": "dense-coderank"}
 
 
+# The methods shown to users side by side; the rest of the registry are research variants.
+MAIN_METHODS = ("hybrid", "dense-coderank", "bm25")
+
+
 def default_method() -> str:
+    """``$CODELOCATOR_METHOD`` if set (e.g. ``bm25`` on a machine without a GPU), else hybrid."""
+    env = os.environ.get("CODELOCATOR_METHOD")
+    if env:
+        return resolve_method(env)
     return "hybrid" if "hybrid" in METHODS else "bm25"
+
+
+def main_methods() -> list[str]:
+    """``MAIN_METHODS`` that are registered, default first."""
+    names = [m for m in MAIN_METHODS if m in METHODS]
+    first = default_method()
+    return [first] + [m for m in names if m != first]
+
+
+def uses_embeddings(method: str) -> bool:
+    return method.startswith(("dense", "hybrid"))
 
 
 def resolve_method(name: str | None) -> str:
@@ -93,8 +114,10 @@ class Locator:
         name = resolve_method(method) if method else self.method
         key = (name, self.include_tests)
         if key not in self._retrievers:
-            r = get_method(name)
-            r.index(self.chunks)
+            # Vectors live next to the index, so each repo carries its own cache.
+            with use_cache_dir(self.root / INDEX_DIR_NAME / "embeddings"):
+                r = get_method(name)
+                r.index(self.chunks)
             self._retrievers[key] = r
         return self._retrievers[key]
 
