@@ -20,7 +20,7 @@ CS 410 (Text Information Systems), Fall 2026 course project. Ashwin Pazhoor (`pa
 | 4 | Semantic retrieval | Done |
 | 5 | Hybrid ranking and bug-report processing | Done |
 | 6 | Experiments and analysis | Done |
-| 7 | Demo app | Not started |
+| 7 | Command-line tool and web app | Done |
 | 8 | Report and submission | Not started |
 
 The full plan (requirements, files, hours and dates for each phase, plus design decisions and risks) is in [docs/PLAN.md](docs/PLAN.md).
@@ -62,11 +62,62 @@ Requires Python 3.11+ and git.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev]"             # BM25, evaluation, tests
+pip install -e ".[dense,app]"       # embedding models and the web app
 pytest
 ```
 
-## Usage
+## Using it on your own repository
+
+```bash
+cd ~/code/my-python-project
+codelocator index                      # build the index; later runs only re-process changed files
+codelocator search "Saving a model with a timezone-aware datetime raises TypeError"
+codelocator show 1                     # code of result 1 from the last search, with line numbers
+python manage.py test 2>&1 | codelocator search -   # read a stack trace from stdin
+codelocator ui                         # open the web app at http://localhost:8501
+```
+
+Options for `search`: `--method NAME` (any method in `codelocator/methods.py`;
+default `hybrid`), `-k N` (number of files, default 10), `--json`
+(machine-readable output, including matched terms per result),
+`--include-tests` (also rank test files; index them with
+`codelocator index --include-tests`), `--repo PATH` (default: nearest indexed
+folder above the current directory). Set `CODELOCATOR_METHOD=bm25` to make
+keyword search the default, for example on a machine without a GPU.
+
+The index lives in `<repo>/.codelocator/`: `manifest.json` with per-file
+content hashes, `chunks.jsonl`, and `embeddings/` with one vector per function
+for the semantic methods. In a git repo the folder is added to
+`.git/info/exclude`, so `git status` stays clean and the project's `.gitignore`
+is not edited. Files come from the working tree, so uncommitted edits are
+searched; tests, vendored code and anything ignored by git are skipped, and an
+optional `.codelocator.toml` with `exclude = ["docs/*"]` skips more. Searching
+an index that is out of date still works and prints a warning.
+
+`codelocator index` also embeds new and changed functions for the default
+method, so the first search doesn't stall. On an Apple-silicon laptop this
+takes about 11 s for flask (468 chunks) and about 90 s for django (about 12,000
+chunks) the first time, and a few seconds afterwards. A hybrid search on
+django then takes about 8 s end to end, most of it loading the model;
+`--method bm25` searches in about 2 s with no model.
+
+The web app (`codelocator ui`, or `streamlit run app.py -- --repo PATH`) has
+a compare toggle that shows hybrid, CodeRankEmbed and BM25 side by side, and
+a benchmark mode that replays an issue from `subset.json` and shows where the
+fixed file ranks under each method (needs the clones in `data/repos`).
+
+From Python:
+
+```python
+from codelocator import Locator
+
+loc = Locator("~/code/django")    # loads the saved index, or builds one
+for r in loc.search("timezone-aware datetime raises TypeError", k=5):
+    print(r.file, r.best_symbol, r.score)
+```
+
+## Reproducing the experiments
 
 ```bash
 # Phase 1: (re)build the subset and check the data
@@ -172,6 +223,16 @@ codelocator/
   metrics.py     Acc@k, MRR, MAP
   evaluate.py    runs a method over the subset
   methods.py     registry of methods by name
+  files.py       lists a working tree's files (respects .gitignore)
+  index.py       saved, incrementally updated index in .codelocator/
+  locator.py     Locator: search a local repo (CLI, app and Python API)
+  explain.py     matched terms and highlighting for "why this result"
+  cli.py         codelocator index / search / show / ui
+  webapp.py      Streamlit app (compare and benchmark views)
+  compare.py     side-by-side rankings
+  benchmark.py   replays a subset issue in the app
+  render.py      code snippets as HTML
+app.py           entry point for `streamlit run app.py`
 scripts/
   make_subset.py   build subset.json
   verify_data.py   Phase 1 data check

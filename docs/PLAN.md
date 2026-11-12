@@ -67,7 +67,8 @@ Phase 5, and Phases 6 and 8 (about 40 hours). The demo can shrink to the CLI.
 | 4 | Done | CodeRankEmbed: Acc@1 51.3, Acc@5 78.7, MRR 64.0; MiniLM: Acc@1 35.3, Acc@5 71.3, MRR 51.5 |
 | 5 | Done | Hybrid (BM25 + CodeRankEmbed): Acc@1 50.7, Acc@5 82.0, MRR 65.0; with report hints: Acc@1 49.3, Acc@5 84.0, MRR 64.5 |
 | 6 | Done | Tables, examples and findings regenerate with `python scripts/run_all.py`; hybrid beats BM25 but not CodeRankEmbed alone, and the gain is not largest on low-overlap reports |
-| 7–8 | Not started | |
+| 7 | Done | CLI (index, search, show, ui), incremental index in .codelocator/ with per-repo embeddings, Streamlit app with compare and benchmark modes, Locator API |
+| 8 | Not started | |
 
 ## Research findings that shape the plan
 
@@ -377,7 +378,9 @@ Findings while checking:
 | Streamlit app | 2.5 |
 | Trial on a fresh repo, fixes | 1 |
 
-**Done when:** a live run on a fresh repo returns sensible results in under five seconds after indexing.
+**Done when:** a live run on a fresh repo returns sensible results in under five seconds after indexing. (Met for BM25: on a fresh django checkout, `codelocator index --method bm25` takes 1.1 s for 928 files / 12,080 chunks and a search about 2 s end to end; flask indexes in 0.1 s and searches in 0.35 s. Re-indexing after editing one file re-chunks only that file. With the default hybrid method, indexing also embeds every function the first time (about 11 s for flask, about 90 s for django) and a django search takes about 8 s, mostly loading the model. In benchmark mode the gold-file ranks match `results/runs`.)
+
+Not done: function-level results (`--functions`) and the GitHub issue bot (both stretch). The "why" line shows matched terms only.
 
 ---
 
