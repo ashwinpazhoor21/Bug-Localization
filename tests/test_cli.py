@@ -22,6 +22,30 @@ def test_index_then_update(capsys, git_repo):
     assert "Updated index" in out and "0 added, 1 changed, 0 removed, 2 unchanged" in out
 
 
+def test_index_skips_embeddings_for_bm25(capsys, plain_repo):
+    _, out, err = run(capsys, "index", str(plain_repo))
+    assert "Preparing" not in err and "done in" not in out
+
+
+def test_index_prepares_embeddings_for_dense_methods(capsys, plain_repo, monkeypatch):
+    from types import SimpleNamespace
+
+    from codelocator.bm25 import BM25Retriever
+
+    built = []
+
+    def fake_get_method(name):
+        built.append(name)
+        r = BM25Retriever()
+        r.stats = SimpleNamespace(embedded=4, cached=1)
+        return r
+
+    monkeypatch.setattr("codelocator.locator.get_method", fake_get_method)
+    code, out, err = run(capsys, "index", str(plain_repo), "--method", "hybrid")
+    assert code == 0 and built == ["hybrid"]
+    assert "Preparing hybrid search" in err and "4 embedded, 1 reused" in out
+
+
 def test_index_remembers_include_tests(capsys, plain_repo):
     run(capsys, "index", str(plain_repo), "--include-tests")
     run(capsys, "index", str(plain_repo))

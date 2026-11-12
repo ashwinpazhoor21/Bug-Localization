@@ -20,12 +20,13 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from .explain import chunk_line_numbers, highlight, matched_terms
 from .files import INDEX_DIR_NAME, read_text
 from .index import RepoIndex
-from .locator import Locator, default_method, find_root, resolve_method
+from .locator import Locator, default_method, find_root, resolve_method, uses_embeddings
 from .methods import METHODS
 from .types import Chunk, SearchResult
 
@@ -58,7 +59,21 @@ def cmd_index(args: argparse.Namespace) -> int:
           f"{len(idx.files):,} files, {len(idx.chunks):,} chunks")
     if existed:
         print(f"  {stats.summary()}")
+    method = args.method or default_method()
+    if uses_embeddings(method):
+        _prepare_embeddings(root, method, idx.include_tests)
     return 0
+
+
+def _prepare_embeddings(root: Path, method: str, include_tests: bool) -> None:
+    """Embed new or changed functions now, so the first search doesn't stall for minutes."""
+    print(f"Preparing {method} search: embedding new and changed functions "
+          "(the first run on a large repo can take several minutes)...", file=sys.stderr)
+    t0 = time.perf_counter()
+    r = Locator(root, method=method, include_tests=include_tests).retriever()
+    stats = getattr(r, "stats", None)
+    detail = f": {stats.embedded:,} embedded, {stats.cached:,} reused" if stats else ""
+    print(f"  done in {time.perf_counter() - t0:.1f}s{detail}")
 
 
 # --------------------------------------------------------------------------- #
@@ -241,6 +256,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("path", nargs="?", default=".", help="repo folder (default: current directory)")
     p.add_argument("--include-tests", action=argparse.BooleanOptionalAction, default=None,
                    help="also index test files (the choice is remembered)")
+    p.add_argument("--method", type=_method, default=None,
+                   help=f"search method to prepare embeddings for (default: {default_method()})")
     p.set_defaults(func=cmd_index)
 
     p = sub.add_parser("search", help="rank files for a bug report")
