@@ -35,8 +35,9 @@ def _progress(done: int, total: int, path: str) -> None:
         print(f"\r\033[KIndexing {done}/{total}  {path[-60:]}", end=end, file=sys.stderr, flush=True)
 
 
-def _fmt_score(score: float) -> str:
-    return f"{score:.3f}" if abs(score) < 10 else f"{score:.2f}"
+def _score_digits(scores: list[float]) -> int:
+    # BM25 scores are in the tens; fused (RRF) scores are a few hundredths.
+    return 2 if max((abs(x) for x in scores), default=0) >= 1 else 4
 
 
 # --------------------------------------------------------------------------- #
@@ -88,14 +89,13 @@ def _why(row: dict, limit: int = 8) -> str:
 
 
 def _print_table(loc: Locator, rows: list[dict]) -> None:
-    n_files = len({c.file for c in loc.chunks})
-    print(f"CodeLocator · {loc.root.name} · {loc.method} · "
-          f"{n_files:,} files, {len(loc.chunks):,} chunks\n")
+    print(f"CodeLocator · {loc.root.name} · {loc.method} · {len(loc.chunks):,} chunks\n")
     if not rows:
         print("  No file shares any words with the report. Try adding an error message or names.")
         return
     header = ("#", "Score", "File", "Best match", "Lines")
-    table = [(str(r["rank"]), _fmt_score(r["score"]), r["file"], r["symbol"],
+    digits = _score_digits([r["score"] for r in rows])
+    table = [(str(r["rank"]), f"{r['score']:.{digits}f}", r["file"], r["symbol"],
               f"L{r['start_line']}-{r['end_line']}") for r in rows]
     widths = [max(len(row[i]) for row in [header, *table]) for i in range(len(header))]
     for row in [header, *table]:
