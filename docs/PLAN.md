@@ -63,7 +63,7 @@ Phase 5, and Phases 6 and 8 (about 40 hours). The demo can shrink to the CLI.
 |---|---|---|
 | 1 | Done | 150-issue subset frozen; all 12 repos clone; every gold file exists at its base commit |
 | 2 | Done | All 150 snapshots chunk without errors (1.64M chunks, 15 files needed the whole-file fallback); every gold file produces chunks |
-| 3 | In progress | |
+| 3 | Done | BM25 on 150 issues: Acc@1 43.3, Acc@5 71.3, Acc@10 80.7, MRR 56.2 |
 | 4–8 | Not started | |
 
 ## Research findings that shape the plan
@@ -243,7 +243,7 @@ Findings while checking:
 | Experiment runner and report script | 1.5 |
 | First full baseline run | 1 |
 
-**Done when:** one command prints the BM25 results table for the whole subset, and file Acc@1 is in the neighborhood of the published 39%.
+**Done when:** one command prints the BM25 results table for the whole subset, and file Acc@1 is in the neighborhood of the published 39%. (Met: 43.3%. Index build about 1 s for a django-sized snapshot, search under 5 ms.)
 
 ---
 
