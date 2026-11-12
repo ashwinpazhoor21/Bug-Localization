@@ -31,11 +31,23 @@ def _dense_coderank() -> Retriever:
     return DenseRetriever(CODERANK, "dense-coderank")
 
 
+def _hybrid(dense: str = "coderank", name: str = "hybrid") -> Retriever:
+    """BM25 fused with one dense model by reciprocal rank fusion."""
+    from . import dense as d
+    from .bm25 import BM25Retriever
+    from .hybrid import HybridRetriever
+
+    config = d.CODERANK if dense == "coderank" else d.MINILM
+    return HybridRetriever([BM25Retriever(), d.DenseRetriever(config, f"dense-{dense}")], name)
+
+
 METHODS: dict[str, Callable[[], Retriever]] = {
     "bm25": _bm25,
     "bm25-sum3": _bm25_sum3,
     "dense-minilm": _dense_minilm,
     "dense-coderank": _dense_coderank,
+    "hybrid": _hybrid,
+    "hybrid-minilm": lambda: _hybrid("minilm", name="hybrid-minilm"),
 }
 
 
