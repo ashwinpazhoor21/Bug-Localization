@@ -26,8 +26,8 @@ from codelocator.data import load_subset  # noqa: E402
 from codelocator.evaluate import run_experiment  # noqa: E402
 from codelocator.metrics import aggregate  # noqa: E402
 
-METHODS = ["bm25", "dense-minilm", "dense-coderank", "hybrid", "hybrid-hints",
-           "bm25-sum3", "dense-coderank-sum3"]
+METHODS = ["bm25", "dense-minilm", "dense-coderank", "hybrid", "hybrid-minilm", "hybrid-hints",
+           "hints", "bm25-sum3", "dense-coderank-sum3"]
 
 
 def main() -> None:
