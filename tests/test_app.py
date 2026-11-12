@@ -98,3 +98,27 @@ def test_app_compare_methods(app, plain_repo):
     top, ranks = app.dataframe
     assert len(top.value.columns) == len(METHODS)
     assert set(ranks.value.index) == {"pkg/http.py", "pkg/cache.py"}
+
+
+def test_app_benchmark_mode(app, monkeypatch):
+    from codelocator import benchmark
+    from codelocator.types import Instance
+
+    iid = benchmark.subset_ids()[0]
+    inst = Instance(iid, "acme/pkg", "abc1234def", "The HTTP date header is parsed wrong", "",
+                    ("pkg/http.py",))
+    files = {"pkg/http.py": "def parse_http_date(value):\n    return value\n",
+             "pkg/cache.py": "def get(key):\n    return key\n"}
+    monkeypatch.setattr(benchmark, "load_instances", lambda: {iid: inst})
+    monkeypatch.setattr(benchmark, "snapshot_chunks",
+                        lambda i: [c for p, s in files.items() for c in chunk_file(p, s)])
+
+    app.run()
+    app.radio(key="mode").set_value("Benchmark").run()
+    assert not app.exception
+    assert app.selectbox(key="bench_issue").value == iid
+    app.button(key="bench_run").click().run()
+    assert not app.exception
+    assert app.subheader[0].value == "Rank of the fixed file"
+    assert app.metric[0].value == "#1"
+    assert "pkg/http.py" in app.dataframe[1].value.index

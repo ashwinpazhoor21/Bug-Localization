@@ -4,7 +4,9 @@ Start it with ``codelocator ui [PATH]`` or ``streamlit run app.py -- --repo PATH
 The sidebar picks the repo (with an Index button), the method and how many
 results to show; the main area takes the bug report and shows ranked files
 with their best-matching code, matched terms highlighted. The compare toggle
-shows every registered method's ranking side by side instead.
+shows every registered method's ranking side by side instead. Benchmark mode
+replays an issue from the evaluation subset and shows where the file the real
+fix changed lands under each method.
 
 Everything heavy is cached across reruns with ``st.cache_resource``: the
 ``Locator`` keeps one built retriever per method, so switching methods or
@@ -14,6 +16,7 @@ searching again does not rebuild the index.
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import sys
 from pathlib import Path
@@ -21,6 +24,7 @@ from typing import Sequence
 
 import streamlit as st
 
+from codelocator import benchmark
 from codelocator.compare import file_ranks, side_by_side
 from codelocator.explain import matched_terms
 from codelocator.files import read_text
@@ -91,6 +95,11 @@ def index_repo(root: Path, include_tests: bool) -> None:
 
 def sidebar() -> tuple[Locator | None, dict]:
     sb = st.sidebar
+    mode = sb.radio("Mode", ["Search a repo", "Benchmark"], horizontal=True, key="mode")
+    if mode == "Benchmark":
+        sb.header("Benchmark")
+        return None, {"mode": mode, "k": sb.selectbox("Show top", [5, 10, 20, 50], index=1, key="bench_k")}
+
     sb.header("Repository")
     root_text = sb.text_input("Repository path", value=start_repo(), key="repo")
     include_tests = sb.checkbox("Include test files", value=False, key="include_tests")
@@ -118,6 +127,7 @@ def sidebar() -> tuple[Locator | None, dict]:
 
     sb.header("Search")
     opts = {
+        "mode": mode,
         "method": sb.radio("Method", methods(), format_func=label, key="method"),
         "k": sb.selectbox("Show top", [5, 10, 20, 50], index=1, key="k"),
         "compare": sb.toggle("Compare methods", key="compare",
@@ -199,9 +209,67 @@ def search_view(loc: Locator | None, opts: dict) -> None:
         show_results(loc, query, opts["method"], opts["k"])
 
 
+# --------------------------------------------------------------------------- #
+# Benchmark view
+# --------------------------------------------------------------------------- #
+@st.cache_resource(show_spinner="Loading the evaluation subset...")
+def bench_instances() -> dict:
+    return benchmark.load_instances()
+
+
+@st.cache_resource(show_spinner=False, max_entries=2)
+def bench_chunks(iid: str) -> list:
+    return benchmark.snapshot_chunks(bench_instances()[iid])
+
+
+@st.cache_resource(show_spinner=False, max_entries=24)
+def bench_ranking(iid: str, method: str) -> list:
+    inst = bench_instances()[iid]
+    return benchmark.rank_snapshot(bench_chunks(iid), inst.problem_statement, method)
+
+
+def benchmark_view(k: int) -> None:
+    st.caption("Pick an issue from the 150-issue SWE-bench Lite evaluation subset. Each method "
+               "ranks the repo as it was before the fix; the file the real fix changed is "
+               "highlighted.")
+    iid = st.selectbox("Issue", benchmark.subset_ids(), key="bench_issue")
+    try:
+        inst = bench_instances()[iid]
+    except Exception as e:  # noqa: BLE001  (datasets missing, no cached copy, ...)
+        st.error(f"Could not load the evaluation subset: {e}")
+        return
+    st.markdown(f"**{inst.repo}** at `{inst.base_commit[:10]}` · the fix changed "
+                + ", ".join(f"`{g}`" for g in inst.gold_files))
+    with st.expander("Issue text"):
+        st.markdown(inst.problem_statement)
+    if st.button("Rank with every method", type="primary", key="bench_run"):
+        st.session_state["bench_ran"] = iid
+    if st.session_state.get("bench_ran") != iid:
+        return
+    try:
+        with st.spinner("Reading the snapshot from git..."):
+            chunks = bench_chunks(iid)
+    except Exception as e:  # noqa: BLE001
+        st.error(str(e))
+        return
+    st.caption(f"Snapshot: {len({c.file for c in chunks}):,} files, {len(chunks):,} chunks")
+
+    rankings = rank_all(lambda m: bench_ranking(iid, m), methods())
+    if not rankings:
+        return
+    st.subheader("Rank of the fixed file")
+    for col, (m, ranking) in zip(st.columns(len(rankings)), rankings.items()):
+        rank = benchmark.gold_rank(ranking, inst.gold_files)
+        col.metric(label(m), "not ranked" if math.isinf(rank) else f"#{int(rank)}")
+    show_rank_tables(rankings, k, gold=list(inst.gold_files))
+
+
 def main() -> None:
     st.set_page_config(page_title="CodeLocator", layout="wide")
     st.title("CodeLocator")
     st.caption("Paste a bug report or an error; get the files most likely to need the fix.")
     loc, opts = sidebar()
-    search_view(loc, opts)
+    if opts["mode"] == "Benchmark":
+        benchmark_view(opts["k"])
+    else:
+        search_view(loc, opts)
