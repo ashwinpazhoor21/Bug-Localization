@@ -14,31 +14,16 @@ import argparse
 import json
 import time
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Sequence
 
 from .chunker import chunk_repo
 from .data import load_subset, snapshot
+from .methods import METHODS, get_method
 from .metrics import KS, aggregate, instance_metrics
 from .types import Instance, Retriever
 
 RUNS_DIR = Path(__file__).resolve().parent.parent / "results" / "runs"
 SAVE_TOP = 50  # ranked files stored per issue
-
-
-def _bm25() -> Retriever:
-    from .bm25 import BM25Retriever
-    return BM25Retriever()
-
-
-def _bm25_sum3() -> Retriever:
-    from .bm25 import BM25Retriever
-    return BM25Retriever(aggregation="sum3")
-
-
-METHODS: dict[str, Callable[[], Retriever]] = {
-    "bm25": _bm25,
-    "bm25-sum3": _bm25_sum3,
-}
 
 
 def evaluate_instance(retriever: Retriever, inst: Instance) -> dict:
@@ -82,7 +67,7 @@ def run_experiment(method: str, instances: Sequence[Instance], out: Path | None 
             done.add(row["instance_id"])
             rows.append(row)
 
-    retriever = METHODS[method]()
+    retriever = get_method(method)
     todo = [i for i in instances if i.instance_id not in done]
     with out.open("a") as f:
         for n, inst in enumerate(todo, 1):
