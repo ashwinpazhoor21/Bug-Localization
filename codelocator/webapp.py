@@ -3,7 +3,8 @@
 Start it with ``codelocator ui [PATH]`` or ``streamlit run app.py -- --repo PATH``.
 The sidebar picks the repo (with an Index button), the method and how many
 results to show; the main area takes the bug report and shows ranked files
-with their best-matching code, matched terms highlighted.
+with their best-matching code, matched terms highlighted. The compare toggle
+shows every registered method's ranking side by side instead.
 
 Everything heavy is cached across reruns with ``st.cache_resource``: the
 ``Locator`` keeps one built retriever per method, so switching methods or
@@ -16,9 +17,11 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from typing import Sequence
 
 import streamlit as st
 
+from codelocator.compare import file_ranks, side_by_side
 from codelocator.explain import matched_terms
 from codelocator.files import read_text
 from codelocator.index import RepoIndex
@@ -117,6 +120,8 @@ def sidebar() -> tuple[Locator | None, dict]:
     opts = {
         "method": sb.radio("Method", methods(), format_func=label, key="method"),
         "k": sb.selectbox("Show top", [5, 10, 20, 50], index=1, key="k"),
+        "compare": sb.toggle("Compare methods", key="compare",
+                             help="Rank with every method and show the lists side by side"),
     }
     return loc, opts
 
@@ -145,6 +150,40 @@ def show_results(loc: Locator, query: str, method: str, k: int) -> None:
                 st.html(snippet_html(chunk, source, terms))
 
 
+def rank_all(rank, names: list[str]) -> dict:
+    """Full ranking per method; a method that fails (say, a missing model) is reported and skipped."""
+    rankings = {}
+    for m in names:
+        try:
+            with st.spinner(f"Ranking with {label(m)}..."):
+                rankings[m] = rank(m)
+        except Exception as e:  # noqa: BLE001  (show the error, keep the other methods)
+            st.warning(f"{label(m)} failed: {e}")
+    return rankings
+
+
+def show_rank_tables(rankings: dict, k: int, gold: Sequence[str] = ()) -> None:
+    import pandas as pd
+
+    names = {m: label(m) for m in rankings}
+    st.subheader("Top files per method")
+    top = pd.DataFrame(side_by_side(rankings, k)).set_index("rank").rename(columns=names)
+    if gold:
+        top = top.style.map(lambda v: "background-color: rgba(60, 180, 90, 0.35)" if v in gold else "")
+    st.dataframe(top, width="stretch")
+
+    st.subheader("Where each file ranks")
+    st.caption("Rank of every file that is in some method's top list; empty means not ranked.")
+    ranks = pd.DataFrame(file_ranks(rankings, k, extra=gold)).set_index("file").rename(columns=names)
+    st.dataframe(ranks.astype("Int64"), width="stretch")
+
+
+def show_compare(loc: Locator, query: str, k: int) -> None:
+    rankings = rank_all(lambda m: loc.search(query, k=None, method=m), methods())
+    if rankings:
+        show_rank_tables(rankings, k)
+
+
 def search_view(loc: Locator | None, opts: dict) -> None:
     text = st.text_area("Describe the bug or paste an error", height=150, key="bug",
                         placeholder="Saving a model with a timezone-aware datetime raises TypeError ...")
@@ -154,7 +193,9 @@ def search_view(loc: Locator | None, opts: dict) -> None:
     if loc is None:
         st.info("Pick a repository in the sidebar and index it to start.")
         return
-    if query:
+    if query and opts["compare"]:
+        show_compare(loc, query, opts["k"])
+    elif query:
         show_results(loc, query, opts["method"], opts["k"])
 
 

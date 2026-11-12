@@ -82,3 +82,19 @@ def test_app_rejects_missing_folder(app, tmp_path):
 def test_md_escape():
     webapp = pytest.importorskip("codelocator.webapp")
     assert webapp.md_escape("db/models/fields/__init__.py") == r"db/models/fields/\_\_init\_\_.py"
+
+
+def test_app_compare_methods(app, plain_repo):
+    from codelocator.methods import METHODS
+
+    app.run()
+    app.text_input(key="repo").set_value(str(plain_repo)).run()
+    app.button(key="index").click().run()
+    app.toggle(key="compare").set_value(True).run()
+    app.text_area(key="bug").set_value("http date cache").run()
+    app.button(key="find").click().run()
+    assert not app.exception
+    assert [h.value for h in app.subheader] == ["Top files per method", "Where each file ranks"]
+    top, ranks = app.dataframe
+    assert len(top.value.columns) == len(METHODS)
+    assert set(ranks.value.index) == {"pkg/http.py", "pkg/cache.py"}
