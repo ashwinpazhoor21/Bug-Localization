@@ -83,7 +83,7 @@ def run_experiment(method: str, instances: Sequence[Instance], out: Path | None 
                 rank = row["first_rank"]
                 print(f"[{n}/{len(todo)}] {inst.instance_id:40s} gold rank "
                       f"{'-' if rank == float('inf') else int(rank):>4}  "
-                      f"({row['n_chunks']} chunks, index {row['index_s']:.1f}s)")
+                      f"({row['n_chunks']} chunks, index {row['index_s']:.1f}s)", flush=True)
     ids = {i.instance_id for i in instances}
     return [r for r in rows if r["instance_id"] in ids]
 
