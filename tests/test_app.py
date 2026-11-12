@@ -86,7 +86,7 @@ def test_md_escape():
 
 
 def test_app_compare_methods(app, plain_repo):
-    from codelocator.methods import METHODS
+    from codelocator.locator import main_methods
 
     app.run()
     app.text_input(key="repo").set_value(str(plain_repo)).run()
@@ -97,7 +97,7 @@ def test_app_compare_methods(app, plain_repo):
     assert not app.exception
     assert [h.value for h in app.subheader] == ["Top files per method", "Where each file ranks"]
     top, ranks = app.dataframe
-    assert len(top.value.columns) == len(METHODS)
+    assert len(top.value.columns) == len(main_methods())
     assert set(ranks.value.index) == {"pkg/http.py", "pkg/cache.py"}
 
 

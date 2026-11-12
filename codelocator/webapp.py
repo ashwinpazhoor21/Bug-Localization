@@ -29,7 +29,7 @@ from codelocator.compare import file_ranks, side_by_side
 from codelocator.explain import matched_terms
 from codelocator.files import read_text
 from codelocator.index import RepoIndex
-from codelocator.locator import Locator, default_method
+from codelocator.locator import Locator, default_method, main_methods
 from codelocator.methods import METHODS
 from codelocator.render import snippet_html
 
@@ -53,9 +53,9 @@ def md_escape(text: str) -> str:
 
 
 def methods() -> list[str]:
-    """Registry methods, default first, then in registry order."""
-    names = list(METHODS)
-    return [default_method()] + [m for m in names if m != default_method()]
+    """Every registry method: the main ones first (default leading), then research variants."""
+    main = main_methods()
+    return main + [m for m in METHODS if m not in main]
 
 
 def start_repo() -> str:
@@ -131,7 +131,7 @@ def sidebar() -> tuple[Locator | None, dict]:
         "method": sb.radio("Method", methods(), format_func=label, key="method"),
         "k": sb.selectbox("Show top", [5, 10, 20, 50], index=1, key="k"),
         "compare": sb.toggle("Compare methods", key="compare",
-                             help="Rank with every method and show the lists side by side"),
+                             help="Rank with hybrid, CodeRankEmbed and BM25 and show the lists side by side"),
     }
     return loc, opts
 
@@ -189,7 +189,7 @@ def show_rank_tables(rankings: dict, k: int, gold: Sequence[str] = ()) -> None:
 
 
 def show_compare(loc: Locator, query: str, k: int) -> None:
-    rankings = rank_all(lambda m: loc.search(query, k=None, method=m), methods())
+    rankings = rank_all(lambda m: loc.search(query, k=None, method=m), main_methods())
     if rankings:
         show_rank_tables(rankings, k)
 
@@ -242,7 +242,7 @@ def benchmark_view(k: int) -> None:
                 + ", ".join(f"`{g}`" for g in inst.gold_files))
     with st.expander("Issue text"):
         st.markdown(inst.problem_statement)
-    if st.button("Rank with every method", type="primary", key="bench_run"):
+    if st.button("Rank with each method", type="primary", key="bench_run"):
         st.session_state["bench_ran"] = iid
     if st.session_state.get("bench_ran") != iid:
         return
@@ -254,7 +254,7 @@ def benchmark_view(k: int) -> None:
         return
     st.caption(f"Snapshot: {len({c.file for c in chunks}):,} files, {len(chunks):,} chunks")
 
-    rankings = rank_all(lambda m: bench_ranking(iid, m), methods())
+    rankings = rank_all(lambda m: bench_ranking(iid, m), main_methods())
     if not rankings:
         return
     st.subheader("Rank of the fixed file")
