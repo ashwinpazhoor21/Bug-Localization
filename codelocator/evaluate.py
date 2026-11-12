@@ -38,7 +38,7 @@ def evaluate_instance(retriever: Retriever, inst: Instance) -> dict:
 
     ranked = [r.file for r in results]
     m = instance_metrics(ranked, inst.gold_files)
-    return {
+    row = {
         "instance_id": inst.instance_id,
         "repo": inst.repo,
         "method": retriever.name,
@@ -51,6 +51,10 @@ def evaluate_instance(retriever: Retriever, inst: Instance) -> dict:
         "index_s": round(t2 - t1, 3),
         "query_s": round(t3 - t2, 4),
     }
+    stats = getattr(retriever, "stats", None)  # dense retrievers: embedded vs cached chunks
+    if stats is not None:
+        row["embedded"], row["cached"] = stats.embedded, stats.cached
+    return row
 
 
 def run_experiment(method: str, instances: Sequence[Instance], out: Path | None = None,
