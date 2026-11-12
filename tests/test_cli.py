@@ -2,6 +2,7 @@ import io
 import json
 
 import pytest
+from conftest import git
 
 from codelocator.cli import main
 from codelocator.index import RepoIndex
@@ -113,3 +114,45 @@ def test_search_warns_when_tests_were_not_indexed(capsys, plain_repo):
     run(capsys, "index", str(plain_repo))
     _, _, err = run(capsys, "search", "--repo", str(plain_repo), "--include-tests", "http date")
     assert "--include-tests" in err
+
+
+def test_show_prints_numbered_code(capsys, plain_repo):
+    run(capsys, "search", "--repo", str(plain_repo), "http date parse")
+    code, out, err = run(capsys, "show", "1", "--repo", str(plain_repo))
+    assert code == 0 and err == ""
+    lines = out.splitlines()
+    assert lines[0] == "pkg/http.py  ·  parse_http_date  ·  lines 1-3"
+    assert lines[1].startswith("Matched: ")
+    assert lines[3] == "1  def parse_http_date(value):"
+    assert lines[5] == "3      return value"
+
+
+def test_show_marks_skipped_lines_in_class_header(capsys, plain_repo):
+    (plain_repo / "pkg" / "cache.py").write_text(
+        "class Cache:\n    size = 10\n\n    def get(self, key):\n        return key\n\n    limit = 5\n")
+    _, out, _ = run(capsys, "search", "--repo", str(plain_repo), "--json", "cache size limit")
+    assert json.loads(out)["results"][0]["symbol"] == "Cache"
+    _, out, _ = run(capsys, "show", "1", "--repo", str(plain_repo))
+    assert out.splitlines()[3:] == ["1  class Cache:", "2      size = 10", "3", ".", "6", "7      limit = 5"]
+
+
+def test_show_after_file_changed(capsys, plain_repo):
+    run(capsys, "search", "--repo", str(plain_repo), "http date parse")
+    (plain_repo / "pkg" / "http.py").write_text("x = 1\n")
+    code, out, err = run(capsys, "show", "1", "--repo", str(plain_repo))
+    assert code == 0 and "changed since it was indexed" in err
+    assert "def parse_http_date(value):" in out
+
+
+def test_show_errors(capsys, plain_repo):
+    code, _, err = run(capsys, "show", "1", "--repo", str(plain_repo))
+    assert code == 2 and "codelocator search" in err
+    run(capsys, "search", "--repo", str(plain_repo), "-k", "1", "http date")
+    code, _, err = run(capsys, "show", "5", "--repo", str(plain_repo))
+    assert code == 2 and "1 result(s)" in err
+
+
+def test_last_search_does_not_dirty_git(capsys, git_repo):
+    run(capsys, "search", "--repo", str(git_repo), "http date")
+    assert (git_repo / ".codelocator" / "last_search.json").is_file()
+    assert git(git_repo, "status", "--porcelain", "--untracked-files=all") == ""

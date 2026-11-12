@@ -2,24 +2,31 @@
 
     codelocator index [PATH]            build or update the index of a repo
     codelocator search "TEXT"           rank files for a bug report
+    codelocator show N                  print the code of result N of the last search
     pytest 2>&1 | codelocator search -  read the report (a stack trace) from stdin
 
-``search`` uses the nearest indexed folder at or above the current
-directory (or ``--repo``), and builds an index first if there is none.
+``search`` and ``show`` use the nearest indexed folder at or above the
+current directory (or ``--repo``); ``search`` builds an index first if there
+is none. The last search is saved in ``.codelocator/last_search.json`` so
+``show`` can refer to its results by number.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
-from .explain import matched_terms
+from .explain import chunk_line_numbers, highlight, matched_terms
+from .files import INDEX_DIR_NAME, read_text
 from .index import RepoIndex
 from .locator import Locator, default_method, find_root, resolve_method
 from .methods import METHODS
-from .types import SearchResult
+from .types import Chunk, SearchResult
+
+LAST_SEARCH = "last_search.json"
 
 
 def _progress(done: int, total: int, path: str) -> None:
@@ -96,6 +103,7 @@ def _print_table(loc: Locator, rows: list[dict]) -> None:
                  *(c.ljust(w) for c, w in zip(row[2:], widths[2:]))]
         print("  " + "  ".join(cells).rstrip())
     print(f"\n  Why #1: {_why(rows[0])}")
+    print("\nShow code for a result: codelocator show 1")
 
 
 def cmd_search(args: argparse.Namespace) -> int:
@@ -113,12 +121,70 @@ def cmd_search(args: argparse.Namespace) -> int:
               file=sys.stderr)
     results = loc.search(text, k=args.k)
     rows = _result_rows(loc, text, results)
+    out = {"repo": str(loc.root), "method": loc.method, "query": text,
+           "n_chunks": len(loc.chunks), "stale_files": stale, "results": rows}
+    (loc.index.dir / LAST_SEARCH).write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     if args.json:
-        out = {"repo": str(loc.root), "method": loc.method, "query": text,
-               "n_chunks": len(loc.chunks), "stale_files": stale, "results": rows}
         print(json.dumps(out, indent=2))
     else:
         _print_table(loc, rows)
+    return 0
+
+
+# --------------------------------------------------------------------------- #
+# show
+# --------------------------------------------------------------------------- #
+def _numbered(lines: list[str], nums: list[int]) -> list[str]:
+    """Lines with their numbers; a "..." row marks lines skipped inside the chunk."""
+    width = len(str(nums[-1])) if nums else 1
+    out: list[str] = []
+    for i, (n, line) in enumerate(zip(nums, lines)):
+        if i and n != nums[i - 1] + 1:
+            out.append("." * width)
+        out.append(f"{n:>{width}}  {line}" if line else f"{n:>{width}}")
+    return out
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    root = find_root(args.repo)
+    saved = root / INDEX_DIR_NAME / LAST_SEARCH
+    if not saved.is_file():
+        print(f"error: no saved search in {root}; run `codelocator search` first", file=sys.stderr)
+        return 2
+    last = json.loads(saved.read_text(encoding="utf-8"))
+    rows = last["results"]
+    if not 1 <= args.n <= len(rows):
+        print(f"error: the last search has {len(rows)} result(s); pick 1-{len(rows)}", file=sys.stderr)
+        return 2
+    row = rows[args.n - 1]
+    lines = (row["start_line"], row["end_line"])
+    chunk: Chunk | None = None
+    if RepoIndex.exists(root):
+        chunk = next((c for c in RepoIndex.load(root).file_chunks(row["file"])
+                      if c.symbol == row["symbol"] and (c.start_line, c.end_line) == lines), None)
+    source = read_text(root, row["file"]) if (root / row["file"]).is_file() else None
+
+    if chunk and source is not None and (nums := chunk_line_numbers(chunk, source)):
+        code = _numbered(chunk.text.split("\n"), nums)
+    elif chunk:
+        print("note: the file changed since it was indexed; showing the indexed code", file=sys.stderr)
+        code = chunk.text.split("\n")
+    elif source is not None:
+        print("note: the index changed since the search; showing the current file", file=sys.stderr)
+        file_lines = source.splitlines()[lines[0] - 1:lines[1]]
+        code = _numbered(file_lines, list(range(lines[0], lines[0] + len(file_lines))))
+    else:
+        print(f"error: {row['file']} no longer exists", file=sys.stderr)
+        return 1
+
+    terms = row.get("matched_terms", [])
+    if sys.stdout.isatty() and "NO_COLOR" not in os.environ:
+        code = [highlight(line, terms, lambda w: f"\033[1;33m{w}\033[0m") for line in code]
+    print(f"{row['file']}  ·  {row['symbol']}  ·  lines {lines[0]}-{lines[1]}")
+    if terms:
+        print("Matched: " + " · ".join(terms))
+    print()
+    print("\n".join(code))
     return 0
 
 
@@ -150,6 +216,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--include-tests", action="store_true", help="also rank test files")
     p.set_defaults(func=cmd_search)
+
+    p = sub.add_parser("show", help="print the code of result N from the last search")
+    p.add_argument("n", type=int, help="result number")
+    p.add_argument("--repo", default=".", help="repo folder (default: nearest indexed folder)")
+    p.set_defaults(func=cmd_show)
     return ap
 
 
