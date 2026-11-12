@@ -6,6 +6,10 @@ docstring, class attributes); a module likewise contributes one ``<module>``
 chunk for imports, constants and other top-level code. Nested functions stay
 inside their enclosing function. Files that fail to parse become a single
 ``<file>`` chunk, so nothing is silently dropped.
+
+Chunks longer than ``MAX_CHUNK_CHARS`` are cut at a line boundary. In the
+evaluation repos these are data tables (colormaps, character-frequency tables,
+generated rules); the largest chunk in any gold file is about 30K characters.
 """
 
 from __future__ import annotations
@@ -20,6 +24,9 @@ from .types import Chunk
 _FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _TEST_DIRS = {"tests", "testing"}
 _VENDOR_DIRS = {"_vendor", "vendor", "vendored", "extern", "externals", "third_party"}
+# Vendored code that doesn't live in a conventionally named directory.
+_VENDOR_PREFIXES = ("requests/packages/",)  # urllib3 and chardet in old requests
+MAX_CHUNK_CHARS = 50_000
 
 
 def content_hash(text: str) -> str:
@@ -33,7 +40,7 @@ def is_skipped_path(path: str, exclude_tests: bool = True) -> bool:
     """
     parts = path.split("/")
     dirs, name = parts[:-1], parts[-1]
-    if any(d in _VENDOR_DIRS for d in dirs):
+    if any(d in _VENDOR_DIRS for d in dirs) or path.startswith(_VENDOR_PREFIXES):
         return True
     if exclude_tests and (
         any(d in _TEST_DIRS for d in dirs)
@@ -51,10 +58,16 @@ def _start_line(node: ast.AST) -> int:
 
 
 def _make_chunk(path: str, symbol: str, lines: list[str], line_nos: list[int]) -> Chunk | None:
-    text = "\n".join(lines[n - 1] for n in line_nos).strip("\n")
+    kept, size = [], 0
+    for n in line_nos:
+        size += len(lines[n - 1]) + 1
+        if size > MAX_CHUNK_CHARS and kept:
+            break
+        kept.append(n)
+    text = "\n".join(lines[n - 1][:MAX_CHUNK_CHARS] for n in kept).strip("\n")
     if not text.strip():
         return None
-    return Chunk(path, symbol, line_nos[0], line_nos[-1], text, content_hash(text))
+    return Chunk(path, symbol, kept[0], kept[-1], text, content_hash(text))
 
 
 def _container_chunks(path: str, lines: list[str], body: Iterable[ast.stmt],

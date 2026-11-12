@@ -1,4 +1,4 @@
-from codelocator.chunker import chunk_file, chunk_repo, is_skipped_path
+from codelocator.chunker import MAX_CHUNK_CHARS, chunk_file, chunk_repo, is_skipped_path
 
 SOURCE = '''\
 """Module docstring."""
@@ -95,6 +95,7 @@ def test_skip_rules():
     assert is_skipped_path("pkg/conftest.py")
     assert is_skipped_path("requests/packages/urllib3/_vendor/six.py")
     assert is_skipped_path("astropy/extern/ply/lex.py")
+    assert is_skipped_path("requests/packages/urllib3/connection.py")
     assert not is_skipped_path("django/test/client.py")  # library code
     assert not is_skipped_path("src/_pytest/python.py")
     assert not is_skipped_path("tests/x.py", exclude_tests=False)
@@ -103,3 +104,13 @@ def test_skip_rules():
 def test_chunk_repo_skips_tests():
     files = {"pkg/a.py": "def f():\n    pass\n", "tests/test_a.py": "def test_f():\n    pass\n"}
     assert {c.file for c in chunk_repo(files)} == {"pkg/a.py"}
+
+
+def test_oversized_chunk_cut_at_line_boundary():
+    row = "    [0.1, 0.2, 0.3],"
+    n = MAX_CHUNK_CHARS // len(row) * 2
+    source = "TABLE = [\n" + "\n".join([row] * n) + "\n]\n"
+    (chunk,) = chunk_file("cm.py", source)
+    assert len(chunk.text) <= MAX_CHUNK_CHARS
+    assert chunk.text.endswith(row)
+    assert chunk.start_line == 1 and chunk.end_line < n
