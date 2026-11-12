@@ -21,17 +21,38 @@ on disk; cosine scores change by well under 0.001.
 from __future__ import annotations
 
 import hashlib
+from contextlib import contextmanager
 import os
 import re
 import uuid
 from pathlib import Path
-from typing import Sequence
+from typing import Iterator, Sequence
 
 import numpy as np
 
 from .data import DATA_DIR
 
 CACHE_DIR = DATA_DIR / "cache" / "embeddings"
+_dir_stack: list[Path] = []
+
+
+def cache_dir() -> Path:
+    """Where new caches are opened: the innermost ``use_cache_dir`` folder, else ``CACHE_DIR``."""
+    return _dir_stack[-1] if _dir_stack else CACHE_DIR
+
+
+@contextmanager
+def use_cache_dir(path: str | Path) -> Iterator[Path]:
+    """Open caches under ``path`` inside this block.
+
+    The evaluation shares one cache in ``data/``; a user's repo keeps its own
+    under ``.codelocator/embeddings`` so the tool works from an installed package.
+    """
+    _dir_stack.append(Path(path))
+    try:
+        yield _dir_stack[-1]
+    finally:
+        _dir_stack.pop()
 
 
 def text_key(text: str) -> str:

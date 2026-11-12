@@ -55,3 +55,15 @@ def test_namespace_depends_on_model_and_settings():
     assert a == namespace("nomic-ai/CodeRankEmbed", max_tokens=1024)
     assert a != namespace("nomic-ai/CodeRankEmbed", max_tokens=512)
     assert a != namespace("other/model", max_tokens=1024)
+
+
+def test_use_cache_dir_redirects_new_caches(tmp_path):
+    from codelocator import cache
+
+    assert cache.cache_dir() == cache.CACHE_DIR
+    with cache.use_cache_dir(tmp_path / "a"):
+        assert cache.cache_dir() == tmp_path / "a"
+        with cache.use_cache_dir(tmp_path / "b"):
+            assert cache.cache_dir() == tmp_path / "b"
+        assert cache.cache_dir() == tmp_path / "a"
+    assert cache.cache_dir() == cache.CACHE_DIR

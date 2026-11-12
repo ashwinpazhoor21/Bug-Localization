@@ -33,7 +33,7 @@ from typing import Protocol, Sequence
 import numpy as np
 
 from .aggregate import rank_files
-from .cache import CACHE_DIR, EmbeddingCache, namespace, text_key
+from .cache import EmbeddingCache, cache_dir, namespace, text_key
 from .types import Chunk, SearchResult
 
 CHARS_PER_TOKEN = 10  # generous: code with deep indentation runs ~4-6 characters per token
@@ -167,7 +167,7 @@ class DenseRetriever:
     def cache(self) -> EmbeddingCache | None:
         if self._cache is None and self._use_cache:
             ns = namespace(self.config.model_name, **self.config.cache_settings())
-            self._cache = EmbeddingCache(CACHE_DIR / ns)
+            self._cache = EmbeddingCache(cache_dir() / ns)
         return self._cache
 
     def _embed(self, texts: Sequence[str]) -> np.ndarray:
