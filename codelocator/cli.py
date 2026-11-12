@@ -2,6 +2,7 @@
 
     codelocator index [PATH]            build or update the index of a repo
     codelocator search "TEXT"           rank files for a bug report
+    pytest 2>&1 | codelocator search -  read the report (a stack trace) from stdin
 
 ``search`` uses the nearest indexed folder at or above the current
 directory (or ``--repo``), and builds an index first if there is none.
@@ -98,7 +99,7 @@ def _print_table(loc: Locator, rows: list[dict]) -> None:
 
 
 def cmd_search(args: argparse.Namespace) -> int:
-    text = args.text
+    text = sys.stdin.read() if args.text == "-" else args.text
     if not text.strip():
         print("error: empty bug report", file=sys.stderr)
         return 2
@@ -134,7 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_index)
 
     p = sub.add_parser("search", help="rank files for a bug report")
-    p.add_argument("text", help="bug report or error message")
+    p.add_argument("text", help='bug report or error message; "-" reads it from stdin')
     p.add_argument("--repo", default=".", help="repo folder (default: nearest indexed folder)")
     p.add_argument("--method", type=_method, default=None,
                    help=f"one of {', '.join(sorted(METHODS))} (default: {default_method()})")

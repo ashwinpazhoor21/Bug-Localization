@@ -1,3 +1,4 @@
+import io
 import json
 
 import pytest
@@ -70,3 +71,27 @@ def test_unknown_method_is_rejected(capsys, plain_repo):
     with pytest.raises(SystemExit):
         main(["search", "--repo", str(plain_repo), "--method", "nope", "x"])
     assert "unknown method" in capsys.readouterr().err
+
+
+TRACEBACK = """\
+Traceback (most recent call last):
+  File "app.py", line 3, in <module>
+    cache.get("user")
+  File "pkg/cache.py", line 4, in get
+    return key
+KeyError: 'user'
+"""
+
+
+def test_search_reads_stdin(capsys, plain_repo, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO(TRACEBACK))
+    code, out, _ = run(capsys, "search", "--repo", str(plain_repo), "--json", "-")
+    data = json.loads(out)
+    assert data["query"] == TRACEBACK
+    assert data["results"][0]["file"] == "pkg/cache.py"
+
+
+def test_search_empty_stdin(capsys, plain_repo, monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO("  \n"))
+    code, _, err = run(capsys, "search", "--repo", str(plain_repo), "-")
+    assert code == 2 and "empty bug report" in err
