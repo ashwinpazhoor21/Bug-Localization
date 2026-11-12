@@ -14,6 +14,9 @@ dependencies = [
     "bm25s>=0.2",
 ]
 
+[project.scripts]
+codelocator = "codelocator.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 # Embedding models (Phase 4). Not needed for BM25 or the tests.
