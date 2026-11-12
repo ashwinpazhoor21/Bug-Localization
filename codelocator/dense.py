@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import os
 import time
+import types
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
@@ -53,6 +54,19 @@ class ModelConfig:
     def cache_settings(self) -> dict[str, object]:
         """Settings that change document vectors (the query prefix does not)."""
         return {"max_tokens": self.max_tokens, "doc_prefix": self.doc_prefix, "format": DOC_FORMAT}
+
+
+# all-MiniLM-L6-v2 was trained on 256-token inputs and has no prefixes.
+MINILM = ModelConfig("sentence-transformers/all-MiniLM-L6-v2", max_tokens=256, batch_size=64)
+
+# CodeRankEmbed accepts 8192 tokens, but 1024 already covers 99.4% of chunks in
+# full and keeps a full run under an hour on a laptop GPU. Queries need the
+# prefix from the model card; code gets none.
+CODERANK = ModelConfig(
+    "nomic-ai/CodeRankEmbed", max_tokens=1024, batch_size=16,
+    query_prefix="Represent this query for searching relevant code: ",
+    trust_remote_code=True,
+)
 
 
 def doc_text(chunk: Chunk, config: ModelConfig) -> str:
@@ -100,11 +114,32 @@ class SentenceTransformerEncoder:
             self._model = SentenceTransformer(self.config.model_name, device=self.device,
                                               trust_remote_code=self.config.trust_remote_code)
             self._model.max_seq_length = self.config.max_tokens
+            _patch_nomic_bert(self._model)
         return self._model
 
     def encode(self, texts: Sequence[str]) -> np.ndarray:
         return self.model.encode(list(texts), batch_size=self.config.batch_size,
                                  convert_to_numpy=True, show_progress_bar=False)
+
+
+def _patch_nomic_bert(model) -> None:
+    """Restore ``get_extended_attention_mask`` for CodeRankEmbed's remote code.
+
+    The model's own code (NomicBert, loaded with ``trust_remote_code``) calls
+    this helper, which transformers 5 removed from ``PreTrainedModel``. This is
+    the old behavior for a padding mask: 0 for real tokens, a large negative
+    number for padding, shaped to broadcast over heads and query positions.
+    """
+    import torch
+
+    def extended_mask(self, attention_mask, input_shape=None, dtype=None):
+        dtype = dtype or next(self.parameters()).dtype
+        mask = attention_mask[:, None, None, :].to(dtype)
+        return (1.0 - mask) * torch.finfo(dtype).min
+
+    for module in model.modules():
+        if type(module).__name__ == "NomicBertModel" and not hasattr(module, "get_extended_attention_mask"):
+            module.get_extended_attention_mask = types.MethodType(extended_mask, module)
 
 
 @dataclass
