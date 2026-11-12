@@ -32,8 +32,12 @@ def _dense_coderank(aggregation: str = "max") -> Retriever:
     return DenseRetriever(CODERANK, name, aggregation=aggregation)
 
 
-def _hybrid(dense: str = "coderank", hints: bool = False, name: str = "hybrid") -> Retriever:
-    """BM25 fused with one dense model (and optionally report hints) by reciprocal rank fusion."""
+def _hybrid(dense: str = "coderank", hints: bool = False, name: str = "hybrid",
+            depth: int | None = None) -> Retriever:
+    """BM25 fused with one dense model (and optionally report hints) by reciprocal rank fusion.
+
+    ``depth`` cuts each component ranking before fusion (None: every file).
+    """
     from . import dense as d
     from .bm25 import BM25Retriever
     from .hybrid import HybridRetriever
@@ -43,7 +47,7 @@ def _hybrid(dense: str = "coderank", hints: bool = False, name: str = "hybrid") 
     parts: list[Retriever] = [BM25Retriever(), d.DenseRetriever(config, f"dense-{dense}")]
     if hints:
         parts.append(HintRetriever())
-    return HybridRetriever(parts, name)
+    return HybridRetriever(parts, name, depth=depth)
 
 
 def _hints() -> Retriever:
@@ -60,6 +64,9 @@ METHODS: dict[str, Callable[[], Retriever]] = {
     "hybrid": _hybrid,
     "hybrid-minilm": lambda: _hybrid("minilm", name="hybrid-minilm"),
     "hybrid-hints": lambda: _hybrid(hints=True, name="hybrid-hints"),
+    # Added after the main runs: hint files deep in the BM25 and dense lists
+    # still collected two small RRF terms there, which pushed them past the gold file.
+    "hybrid-hints-depth50": lambda: _hybrid(hints=True, name="hybrid-hints-depth50", depth=50),
     "hints": _hints,
 }
 
