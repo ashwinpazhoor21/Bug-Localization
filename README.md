@@ -18,7 +18,7 @@ CS 410 (Text Information Systems), Fall 2026 course project. Ashwin Pazhoor (`pa
 | 2 | Chunking and tokenization | Done |
 | 3 | BM25 baseline and evaluation harness | Done |
 | 4 | Semantic retrieval | Done |
-| 5 | Hybrid ranking and bug-report processing | Not started |
+| 5 | Hybrid ranking and bug-report processing | Done |
 | 6 | Experiments and analysis | Not started |
 | 7 | Demo app | Not started |
 | 8 | Report and submission | Not started |
@@ -81,6 +81,11 @@ python scripts/report.py                 # add --by-repo for per-repository tabl
 pip install -e ".[dense]"
 python -m codelocator.evaluate --method dense-minilm
 python -m codelocator.evaluate --method dense-coderank
+
+# Hybrid methods (vectors come from the cache after the dense runs)
+python -m codelocator.evaluate --method hybrid          # BM25 + CodeRankEmbed
+python -m codelocator.evaluate --method hybrid-hints    # plus hints from the report
+python scripts/tag_issues.py             # per-issue tags -> results/issues.jsonl
 ```
 
 Embeddings are cached under `data/cache/embeddings/`, one directory per model
@@ -92,10 +97,11 @@ default is Apple MPS or CUDA when available).
 1. **Snapshot.** For each issue, list every `.py` file at the pre-fix commit (`codelocator/data.py`).
 2. **Chunk.** Split each file into functions, methods, class headers and a module-level remainder using Python's `ast` module (`codelocator/chunker.py`). Test files and vendored code are not indexed; no gold file in SWE-bench Lite lives in either. Chunks over 50K characters (data tables) are cut at a line boundary.
 3. **Tokenize.** Split identifiers on underscores and case changes, keep the full identifier as an extra term, and drop keywords and common English words (`codelocator/tokenizer.py`).
-4. **Retrieve.** Score every chunk against the bug report with BM25 (`codelocator/bm25.py`) or by cosine similarity of embeddings (`codelocator/dense.py`), then score each file by its best chunk (`codelocator/aggregate.py`). Hybrid retrieval comes in Phase 5.
+4. **Retrieve.** Score every chunk against the bug report with BM25 (`codelocator/bm25.py`) or by cosine similarity of embeddings (`codelocator/dense.py`), then score each file by its best chunk (`codelocator/aggregate.py`).
    - Dense retrieval embeds the file path plus the chunk code. Long chunks are head-truncated (first 256 tokens for MiniLM, 1024 for CodeRankEmbed), which keeps the signature and docstring. CodeRankEmbed queries get the prefix `Represent this query for searching relevant code: `.
    - Each distinct chunk text is embedded once per model and cached on disk (`codelocator/cache.py`): the 150 snapshots have 1.64M chunks but only about 147K distinct ones.
-5. **Evaluate.** Compare the ranked files with the files the real fix changed (`codelocator/metrics.py`, `codelocator/evaluate.py`). Per-issue results are saved to `results/runs/<method>.jsonl`.
+5. **Fuse.** The hybrid methods combine the BM25 and dense file rankings with reciprocal rank fusion, `sum 1 / (60 + rank)`, which needs no score calibration (`codelocator/hybrid.py`). `hybrid-hints` adds a third ranking made from what the report points at: traceback frames, file paths, dotted module names and functions or classes named in backticks or code blocks (`codelocator/query.py`).
+6. **Evaluate.** Compare the ranked files with the files the real fix changed (`codelocator/metrics.py`, `codelocator/evaluate.py`). Per-issue results are saved to `results/runs/<method>.jsonl`.
 
 ## Metrics
 
@@ -114,10 +120,18 @@ On the 150-issue subset (all numbers in %):
 | BM25 | 43.3 | 65.3 | 71.3 | 80.7 | 56.2 |
 | Dense, all-MiniLM-L6-v2 | 35.3 | 62.0 | 71.3 | 81.3 | 51.5 |
 | Dense, CodeRankEmbed | 51.3 | 72.7 | 78.7 | 87.3 | 64.0 |
+| Hybrid, BM25 + MiniLM | 48.0 | 70.0 | 78.7 | 88.0 | 61.4 |
+| Hybrid, BM25 + CodeRankEmbed | 50.7 | 76.0 | 82.0 | 90.0 | 65.0 |
+| Hybrid + report hints | 49.3 | 76.7 | 84.0 | 89.3 | 64.5 |
+| Report hints alone | 28.7 | 42.0 | 45.3 | 48.0 | 35.5 |
 
 A full cold run takes about 6 minutes for MiniLM and 55 minutes for
 CodeRankEmbed on an Apple-silicon laptop (MPS), almost all of it embedding. A
-second run reads every vector from the cache and takes about 4 minutes.
+second run reads every vector from the cache and takes about 4 minutes. Hybrid
+runs take about 7 minutes each with a warm cache.
+
+Of the 150 reports, 25 contain a traceback and 43 name a gold file by path or
+module (`results/issues.jsonl`).
 
 Published reference points on SWE-bench Lite (SweRank, 2025): BM25 file Acc@1 38.7 and Acc@5 61.7; CodeRankEmbed 52.6 and 84.7.
 
@@ -132,6 +146,9 @@ codelocator/
   bm25.py        BM25 retriever
   dense.py       embedding retriever and per-model settings
   cache.py       on-disk embedding cache
+  hybrid.py      reciprocal rank fusion of several retrievers
+  query.py       hints from bug reports (paths, tracebacks, identifiers) and issue tags
+  overlap.py     word overlap between a report and its gold file
   aggregate.py   chunk scores to ranked files
   metrics.py     Acc@k, MRR, MAP
   evaluate.py    runs a method over the subset
@@ -140,7 +157,9 @@ scripts/
   make_subset.py   build subset.json
   verify_data.py   Phase 1 data check
   report.py        results tables from results/runs/
+  tag_issues.py    per-issue tags and overlap -> results/issues.jsonl
 results/runs/    per-issue results for each method
+results/issues.jsonl  per-issue tags (traceback, names gold file, overlap)
 tests/           unit tests (pytest)
 docs/PLAN.md     phase plan
 docs/PRODUCT.md  what the tool looks like to a user: CLI, web app, GitHub bot
