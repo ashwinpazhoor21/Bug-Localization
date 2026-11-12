@@ -24,6 +24,8 @@ first used, so the rest of the package and the tests run without them.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import time
 import types
@@ -111,8 +113,11 @@ class SentenceTransformerEncoder:
             from sentence_transformers import SentenceTransformer
 
             self.device = self.device or default_device()
-            self._model = SentenceTransformer(self.config.model_name, device=self.device,
-                                              trust_remote_code=self.config.trust_remote_code)
+            # CodeRankEmbed's remote loading code prints "<All keys matched successfully>",
+            # which would land in the middle of CLI output. Errors still raise normally.
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self._model = SentenceTransformer(self.config.model_name, device=self.device,
+                                                  trust_remote_code=self.config.trust_remote_code)
             self._model.max_seq_length = self.config.max_tokens
             _patch_nomic_bert(self._model)
         return self._model
