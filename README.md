@@ -15,7 +15,7 @@ CS 410 (Text Information Systems), Fall 2026 course project. Ashwin Pazhoor (`pa
 | Phase | Description | Status |
 |---|---|---|
 | 1 | Setup and data (SWE-bench Lite loader, ground truth, frozen subset) | Done |
-| 2 | Chunking and tokenization | Not started |
+| 2 | Chunking and tokenization | Done |
 | 3 | BM25 baseline and evaluation harness | Not started |
 | 4 | Semantic retrieval | Not started |
 | 5 | Hybrid ranking and bug-report processing | Not started |
@@ -77,9 +77,10 @@ python scripts/verify_data.py            # clones repos on first run, checks eve
 ## How it works
 
 1. **Snapshot.** For each issue, list every `.py` file at the pre-fix commit (`codelocator/data.py`).
-2. **Chunk** (Phase 2). Split each file into functions, methods, class headers and a module-level remainder.
-3. **Retrieve** (Phases 3–5). Score every chunk against the bug report, then score each file by its best chunk.
-4. **Evaluate** (Phase 3). Compare the ranked files with the files the real fix changed.
+2. **Chunk.** Split each file into functions, methods, class headers and a module-level remainder using Python's `ast` module (`codelocator/chunker.py`). Test files and vendored code are not indexed; no gold file in SWE-bench Lite lives in either. Chunks over 50K characters (data tables) are cut at a line boundary.
+3. **Tokenize.** Split identifiers on underscores and case changes, keep the full identifier as an extra term, and drop keywords and common English words (`codelocator/tokenizer.py`).
+4. **Retrieve** (Phases 3–5). Score every chunk against the bug report, then score each file by its best chunk.
+5. **Evaluate** (Phase 3). Compare the ranked files with the files the real fix changed.
 
 ## Metrics
 
@@ -97,6 +98,8 @@ Published reference points on SWE-bench Lite (SweRank, 2025): BM25 file Acc@1 = 
 codelocator/
   types.py       Instance, Chunk, SearchResult, Retriever interface
   data.py        SWE-bench loading, gold files from patches, git snapshot reading
+  chunker.py     AST-based chunking and skip rules
+  tokenizer.py   code-aware tokenizer
 scripts/
   make_subset.py   build subset.json
   verify_data.py   Phase 1 data check

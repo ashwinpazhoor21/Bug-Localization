@@ -62,8 +62,9 @@ Phase 5, and Phases 6 and 8 (about 40 hours). The demo can shrink to the CLI.
 | Phase | Status | Notes |
 |---|---|---|
 | 1 | Done | 150-issue subset frozen; all 12 repos clone; every gold file exists at its base commit |
-| 2 | In progress | |
-| 3–8 | Not started | |
+| 2 | Done | All 150 snapshots chunk without errors (1.64M chunks, 15 files needed the whole-file fallback); every gold file produces chunks |
+| 3 | In progress | |
+| 4–8 | Not started | |
 
 ## Research findings that shape the plan
 
@@ -140,7 +141,7 @@ UIUC 2026–27 academic calendar (senate.illinois.edu/academic_calendars/2026-20
 | PR | Branch | Contents |
 |---|---|---|
 | 1 | `feature/phase-1-data` | Project setup, SWE-bench loader, gold files, git snapshot reading, frozen subset, verification script, README, this plan |
-| 2 | `feature/phase-2-chunking` | AST chunker, skip rules, code-aware tokenizer, tests |
+| 2 | `feature/phase-2-chunking` | AST chunker, skip rules, chunk size cap, code-aware tokenizer, tests |
 | 3 | `feature/phase-3-bm25` | BM25 retriever, file aggregation, metrics, experiment runner, report script, baseline results |
 | 4 | `feature/phase-4-dense` | Embedding retriever, embedding cache, results for both models |
 | 5 | `feature/phase-5-hybrid` | Rank fusion, report hints and boosting, easy/hard tags |
@@ -208,7 +209,12 @@ UIUC 2026–27 academic calendar (senate.illinois.edu/academic_calendars/2026-20
 | Tokenizer | 1 |
 | Unit tests | 1.5 |
 
-**Done when:** a full repo such as `django` chunks without errors and tests pass.
+**Done when:** a full repo such as `django` chunks without errors and tests pass. (Met: all 150 snapshots, about 1.4 s each including reading from git.)
+
+Findings while checking:
+- Indexed files per snapshot after skipping tests and vendored code: django ~830 of ~2,550, pylint ~840 of ~1,900, sympy ~620 of ~1,100.
+- Old `requests` vendors `urllib3` and `chardet` under `requests/packages/`; added as an explicit vendored prefix.
+- A handful of chunks are huge data tables (matplotlib colormaps, charset frequency tables, a 1.1 MB generated sympy rule). Chunks are capped at 50K characters; the largest chunk in any gold file is about 30K.
 
 ---
 
