@@ -68,7 +68,7 @@ Phase 5, and Phases 6 and 8 (about 40 hours). The demo can shrink to the CLI.
 | 5 | Done | Hybrid (BM25 + CodeRankEmbed): Acc@1 50.7, Acc@5 82.0, MRR 65.0; with report hints: Acc@1 49.3, Acc@5 84.0, MRR 64.5 |
 | 6 | Done | Tables, examples and findings regenerate with `python scripts/run_all.py`; hybrid beats BM25 but not CodeRankEmbed alone, and the gain is not largest on low-overlap reports |
 | 7 | Done | CLI (index, search, show, ui), incremental index in .codelocator/ with per-repo embeddings, Streamlit app with compare and benchmark modes, Locator API |
-| 8 | Not started | |
+| 8 | In progress | Setup checked from a clean clone: tests pass, tables regenerate unchanged, CLI works on a fresh flask clone |
 
 ## Research findings that shape the plan
 
