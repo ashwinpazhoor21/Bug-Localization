@@ -65,7 +65,8 @@ Phase 5, and Phases 6 and 8 (about 40 hours). The demo can shrink to the CLI.
 | 2 | Done | All 150 snapshots chunk without errors (1.64M chunks, 15 files needed the whole-file fallback); every gold file produces chunks |
 | 3 | Done | BM25 on 150 issues: Acc@1 43.3, Acc@5 71.3, Acc@10 80.7, MRR 56.2 |
 | 4 | Done | CodeRankEmbed: Acc@1 51.3, Acc@5 78.7, MRR 64.0; MiniLM: Acc@1 35.3, Acc@5 71.3, MRR 51.5 |
-| 5–8 | Not started | |
+| 5 | Done | Hybrid (BM25 + CodeRankEmbed): Acc@1 50.7, Acc@5 82.0, MRR 65.0; with report hints: Acc@1 49.3, Acc@5 84.0, MRR 64.5 |
+| 6–8 | Not started | |
 
 ## Research findings that shape the plan
 
@@ -309,7 +310,13 @@ Findings while checking:
 | Tags and overlap measure | 1 |
 | Runs: hybrid, hybrid plus hints | 1 |
 
-**Done when:** the table has BM25, dense, hybrid and hybrid-plus-hints rows.
+**Done when:** the table has BM25, dense, hybrid and hybrid-plus-hints rows. (Met: hybrid Acc@1 50.7, Acc@3 76.0, Acc@5 82.0, Acc@10 90.0, MRR 65.0; hybrid-hints Acc@1 49.3, Acc@5 84.0, MRR 64.5. About 7 minutes per run with a warm embedding cache.)
+
+Findings while checking:
+- Fusion helps most below the top rank: against CodeRankEmbed alone, hybrid is 0.6 points lower at Acc@1 but 3.3 higher at Acc@3 and Acc@5 and 2.7 higher at Acc@10. Against BM25 it gains 7 to 11 points at every cutoff.
+- BM25 + MiniLM (48.0 Acc@1) beats both of its parts (43.3 and 35.3), so fusion helps even with a weak embedding model.
+- Hints are added as a third RRF ranking (weight 1, not tuned). They raise Acc@5 by 2 points and lower Acc@1 by 1.3. Hints move the gold file to first place for 9 issues and push it out of first place for 11 others; in the losses the top hint is usually a package `__init__.py` or an exceptions module, named by an import line or a dotted exception name, rather than the file that was fixed. Hints alone rank the gold file first for 28.7% of issues.
+- Tags (`scripts/tag_issues.py`, `results/issues.jsonl`): 25 reports contain a traceback, 43 name a gold file by path, frame or module. Report/gold-file word overlap ranges from 0.06 to 0.92, median 0.46.
 
 ---
 
