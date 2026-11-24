@@ -19,7 +19,7 @@ CS 410 (Text Information Systems), Fall 2026 course project. Ashwin Pazhoor (`pa
 | 3 | BM25 baseline and evaluation harness | Done |
 | 4 | Semantic retrieval | Done |
 | 5 | Hybrid ranking and bug-report processing | Done |
-| 6 | Experiments and analysis | Not started |
+| 6 | Experiments and analysis | Done |
 | 7 | Demo app | Not started |
 | 8 | Report and submission | Not started |
 
@@ -86,6 +86,10 @@ python -m codelocator.evaluate --method dense-coderank
 python -m codelocator.evaluate --method hybrid          # BM25 + CodeRankEmbed
 python -m codelocator.evaluate --method hybrid-hints    # plus hints from the report
 python scripts/tag_issues.py             # per-issue tags -> results/issues.jsonl
+
+# Everything at once: runs whatever is missing, then rebuilds the tables
+python scripts/run_all.py                # results/tables.md, results/examples.md
+python scripts/run_all.py --tables       # tables and examples only, from saved runs
 ```
 
 Embeddings are cached under `data/cache/embeddings/`, one directory per model
@@ -111,7 +115,7 @@ Reported at the file level, following the SweRank paper so numbers are comparabl
 - **MRR**: mean of 1 / rank of the first gold file.
 - **MAP**: mean average precision over the gold files.
 
-## Results so far
+## Results
 
 On the 150-issue subset (all numbers in %):
 
@@ -124,6 +128,21 @@ On the 150-issue subset (all numbers in %):
 | Hybrid, BM25 + CodeRankEmbed | 50.7 | 76.0 | 82.0 | 90.0 | 65.0 |
 | Hybrid + report hints | 49.3 | 76.7 | 84.0 | 89.3 | 64.5 |
 | Report hints alone | 28.7 | 42.0 | 45.3 | 48.0 | 35.5 |
+
+Variants added after the main runs (chosen with the test results in view, so optimistic):
+
+| Method | Acc@1 | Acc@3 | Acc@5 | Acc@10 | MRR |
+|---|---|---|---|---|---|
+| BM25, file = sum of 3 best chunks | 48.7 | 70.0 | 76.7 | 84.7 | 61.4 |
+| CodeRankEmbed, sum of 3 best chunks | 53.3 | 76.0 | 84.0 | 90.0 | 66.8 |
+| Hybrid + hints, lists cut at 50 | 52.0 | 78.0 | 85.3 | 90.7 | 66.4 |
+
+In short ([results/findings.md](results/findings.md)): fusion beats BM25 by 7
+to 11 points at every cutoff, but it does not clearly beat CodeRankEmbed on its
+own, and its gain over BM25 is not largest on reports that share few words
+with the code. Breakdowns by repository, traceback, word overlap and with the
+easy cases removed are in [results/tables.md](results/tables.md); worked
+examples are in [results/examples.md](results/examples.md).
 
 A full cold run takes about 6 minutes for MiniLM and 55 minutes for
 CodeRankEmbed on an Apple-silicon laptop (MPS), almost all of it embedding. A
@@ -158,8 +177,15 @@ scripts/
   verify_data.py   Phase 1 data check
   report.py        results tables from results/runs/
   tag_issues.py    per-issue tags and overlap -> results/issues.jsonl
-results/runs/    per-issue results for each method
-results/issues.jsonl  per-issue tags (traceback, names gold file, overlap)
+  run_all.py       run every method, then rebuild tables and examples
+  analysis.py      breakdown tables -> results/tables.md
+  examples.py      worked examples -> results/examples.md
+results/
+  runs/            per-issue results for each method
+  issues.jsonl     per-issue tags (traceback, names gold file, overlap)
+  tables.md        generated breakdown tables
+  examples.md      generated worked examples
+  findings.md      answer to the research question
 tests/           unit tests (pytest)
 docs/PLAN.md     phase plan
 docs/PRODUCT.md  what the tool looks like to a user: CLI, web app, GitHub bot
