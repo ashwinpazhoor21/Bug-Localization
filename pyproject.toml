@@ -22,6 +22,8 @@ codelocator = "codelocator.cli:main"
 dense = ["sentence-transformers>=3", "einops>=0.7"]
 app = ["streamlit>=1.40"]
 dev = ["pytest>=8", "streamlit>=1.40"]
+# Report figures (scripts/figures.py).
+figures = ["matplotlib>=3.8"]
 
 [tool.setuptools]
 packages = ["codelocator"]
