@@ -64,7 +64,8 @@ Phase 5, and Phases 6 and 8 (about 40 hours). The demo can shrink to the CLI.
 | 1 | Done | 150-issue subset frozen; all 12 repos clone; every gold file exists at its base commit |
 | 2 | Done | All 150 snapshots chunk without errors (1.64M chunks, 15 files needed the whole-file fallback); every gold file produces chunks |
 | 3 | Done | BM25 on 150 issues: Acc@1 43.3, Acc@5 71.3, Acc@10 80.7, MRR 56.2 |
-| 4–8 | Not started | |
+| 4 | Done | CodeRankEmbed: Acc@1 51.3, Acc@5 78.7, MRR 64.0; MiniLM: Acc@1 35.3, Acc@5 71.3, MRR 51.5 |
+| 5–8 | Not started | |
 
 ## Research findings that shape the plan
 
@@ -272,7 +273,14 @@ Embedding runs are mostly unattended and can finish over Thanksgiving (Nov 26).
 | Per-model config (query prefix, context limit, `trust_remote_code`) | 1 |
 | Full runs for both models (mostly unattended) | 1.5 |
 
-**Done when:** both models appear in the comparison table and a second run is served mostly from cache.
+**Done when:** both models appear in the comparison table and a second run is served mostly from cache. (Met: CodeRankEmbed Acc@1 51.3, Acc@3 72.7, Acc@5 78.7, MRR 64.0; MiniLM Acc@1 35.3, Acc@5 71.3, MRR 51.5. A second CodeRankEmbed run embeds nothing, gives identical rankings and takes 4 minutes instead of about 55.)
+
+Findings while checking:
+- The 150 snapshots have 1.64M chunks but only 146.8K distinct (path, text) pairs, so the cache cuts embedding work by a factor of 11. Cold runs on an Apple M-series laptop (MPS, float32): MiniLM 6 minutes, CodeRankEmbed about 55 minutes (about 45 chunks per second at up to 1024 tokens).
+- Truncation: MiniLM keeps its 256-token training length (about 11% of chunks are cut); CodeRankEmbed is capped at 1024 tokens (0.6% cut). Head truncation keeps the signature and docstring.
+- CodeRankEmbed's remote model code calls `get_extended_attention_mask`, which transformers 5 removed; `dense.py` puts the old helper back on the loaded model.
+- CodeRankEmbed lands close to the published Acc@1 (51.3 vs 52.6) but 6 points under the published Acc@5 (78.7 vs 84.7). The subsets differ (published numbers use 274 Lite issues), the query prefix is applied and truncation touches few chunks. On the 57 django issues, embedding the code without the file path line was slightly worse (Acc@1 52.6 vs 54.4, MRR 63.3 vs 67.7), so the path line stays.
+- MiniLM is below BM25 at Acc@1 (35.3 vs 43.3) but equal at Acc@5, and very weak on sympy (Acc@1 26.3).
 
 ---
 

@@ -21,9 +21,21 @@ def _bm25_sum3() -> Retriever:
     return BM25Retriever(aggregation="sum3")
 
 
+def _dense_minilm() -> Retriever:
+    from .dense import MINILM, DenseRetriever
+    return DenseRetriever(MINILM, "dense-minilm")
+
+
+def _dense_coderank() -> Retriever:
+    from .dense import CODERANK, DenseRetriever
+    return DenseRetriever(CODERANK, "dense-coderank")
+
+
 METHODS: dict[str, Callable[[], Retriever]] = {
     "bm25": _bm25,
     "bm25-sum3": _bm25_sum3,
+    "dense-minilm": _dense_minilm,
+    "dense-coderank": _dense_coderank,
 }
 
 
