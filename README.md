@@ -21,9 +21,10 @@ CS 410 (Text Information Systems), Fall 2026 course project. Ashwin Pazhoor (`pa
 | 5 | Hybrid ranking and bug-report processing | Done |
 | 6 | Experiments and analysis | Done |
 | 7 | Command-line tool and web app | Done |
-| 8 | Report and submission | Not started |
+| 8 | Report and submission | In progress |
 
 The full plan (requirements, files, hours and dates for each phase, plus design decisions and risks) is in [docs/PLAN.md](docs/PLAN.md).
+What each phase actually added (files, commits, tests and results) is in [docs/PHASES.md](docs/PHASES.md).
 
 ## Data
 
@@ -250,5 +251,6 @@ results/
 tests/           unit tests (pytest)
 docs/PLAN.md     phase plan
 docs/PRODUCT.md  what the tool looks like to a user: CLI, web app, GitHub bot
+docs/PHASES.md   what each phase added: files, commits, tests, results
 subset.json      frozen evaluation subset
 ```
