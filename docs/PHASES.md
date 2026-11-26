@@ -48,14 +48,15 @@ Other documents:
 | 2 | AST chunker, skip rules, tokenizer | `feature/phase-2-chunking` | #2, then #4 | Nov 12 | Nov 15 (with #4) | 5 | 21 |
 | CI | Run tests on every push and PR | `ci/github-actions` | #3 | Nov 13 | Nov 15 | 0.5 | — |
 | 3 | BM25, file ranking, metrics, experiment runner, baseline | `feature/phase-3-bm25` | #4 | Nov 14 | Nov 15 | 6 | 29 |
-| 4 | Embedding search (MiniLM, CodeRankEmbed), embedding cache | `feature/phase-4-dense` | #5 | Nov 16 | | 8 | 41 |
-| 5 | Rank fusion, bug-report hints, issue tags, overlap measure | `feature/phase-5-hybrid` | #6 | Nov 17 | | 7 | 56 |
-| 6 | All runs, breakdown tables, worked examples, findings | `feature/phase-6-analysis` | #7 | Nov 20 | | 6 | 56 |
-| 7 | CLI, saved index, Streamlit app, Python API | `feature/phase-7-demo` | #8 | Nov 23 | | 6 planned, ~10 actual | 137 |
-| 8 | Final report, README polish, demo video/slides | `feature/phase-8-report` | #9 | Nov 23 | | 8 | 137 |
+| 4 | Embedding search (MiniLM, CodeRankEmbed), embedding cache | `feature/phase-4-dense` | #5 | Nov 16 | Nov 24 | 8 | 41 |
+| 5 | Rank fusion, bug-report hints, issue tags, overlap measure | `feature/phase-5-hybrid` | #6 | Nov 17 | Nov 24 | 7 | 56 |
+| 6 | All runs, breakdown tables, worked examples, findings | `feature/phase-6-analysis` | #7 | Nov 20 | Nov 24 | 6 | 56 |
+| 7 | CLI, saved index, Streamlit app, Python API | `feature/phase-7-demo` | #8 | Nov 23 | Nov 24 | 6 planned, ~10 actual | 137 |
+| 8 | Final report, README polish, demo video/slides | `feature/phase-8-report`, `feature/report-figures`, `feature/report-draft` | #9, #10, #11 | Nov 23 | #9 and #10 on Nov 25 | 8 | 137 |
 
-Phases 1–7 are complete. Phase 8 has started with this document and a
-setup check from a clean clone; the report, figures and demo are next.
+Phases 1–7 are complete. Phase 8 has this document, a setup check from a
+clean clone, the report figures and a full draft of the report; the demo
+and the final pass on the report are next.
 Each phase is its own pull request into `main`, merged in order with a
 merge commit. #2 was merged into the Phase 1 branch after #1 had already
 gone into `main`, so its commits reached `main` through #4.
@@ -704,6 +705,8 @@ project and reproduce every table.
   - `codelocator index` and `codelocator search` on a fresh flask clone worked as the README describes. Indexing took 0.1 s for 35 files and 468 chunks, and the top results for a `url_for` bug were `App.handle_url_build_error` and `Flask.url_for`.
   - The README setup steps needed no changes.
 - **This document** added to the repo.
+- **Figures** (#10, Nov 25): `scripts/figures.py` draws `report/figures/acc_at_k.png`, `gain_by_overlap.png` and `easy_removed.png` from the saved runs. Regenerating them gives identical files.
+- **Report draft** (#11, Nov 26): `report/REPORT.md`, following the outline below, with every number taken from `results/tables.md`.
 
 ### Planned work
 
@@ -719,7 +722,7 @@ project and reproduce every table.
 
 | File | Contents |
 |---|---|
-| `report/report.md` (or PDF) | The final report |
+| `report/REPORT.md` (or PDF) | The final report |
 | `report/figures/` | Charts generated from `results/` (Acc@k curves per method; gain by overlap bucket) |
 | `README.md` | Final polish |
 | Demo video link or `report/slides.pdf` | Walkthrough |
