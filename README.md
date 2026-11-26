@@ -142,6 +142,10 @@ python scripts/tag_issues.py             # per-issue tags -> results/issues.json
 # Everything at once: runs whatever is missing, then rebuilds the tables
 python scripts/run_all.py                # results/tables.md, results/examples.md
 python scripts/run_all.py --tables       # tables and examples only, from saved runs
+
+# Report figures (needs the figures extra: matplotlib)
+pip install -e ".[figures]"
+python scripts/figures.py                # report/figures/*.png
 ```
 
 Embeddings are cached under `data/cache/embeddings/`, one directory per model
@@ -242,12 +246,14 @@ scripts/
   run_all.py       run every method, then rebuild tables and examples
   analysis.py      breakdown tables -> results/tables.md
   examples.py      worked examples -> results/examples.md
+  figures.py       report figures -> report/figures/
 results/
   runs/            per-issue results for each method
   issues.jsonl     per-issue tags (traceback, names gold file, overlap)
   tables.md        generated breakdown tables
   examples.md      generated worked examples
   findings.md      answer to the research question
+report/figures/  generated figures for the report
 tests/           unit tests (pytest)
 docs/PLAN.md     phase plan
 docs/PRODUCT.md  what the tool looks like to a user: CLI, web app, GitHub bot
