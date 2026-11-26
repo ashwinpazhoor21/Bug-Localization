@@ -135,3 +135,108 @@ exist at their base commits.
 - `overlap`: the share of the report's distinct terms (after tokenization)
   that also appear in the gold file. It ranges from 0.06 to 0.92, median 0.46.
   The issues are split into thirds at 0.41 and 0.53.
+
+## 4. Method
+
+All methods share the same pipeline: split each file into chunks, score every
+chunk against the report, and give each file the score of its best chunk.
+Every method is registered by name in `codelocator/methods.py`, and the
+evaluation, the CLI and the web app all build retrievers through that
+registry, so the numbers in this report come from the same code a user runs.
+
+```
+report ──► tokenizer ──► BM25 over chunks ─────────┐
+   │                                                ├─► RRF (k = 60) ──► ranked files
+   ├─────► embedding model ──► cosine over chunks ──┤
+   │                                                │
+   └─────► hint extractor ──► hinted files ─────────┘ (hybrid-hints only)
+```
+
+**Chunking** (`codelocator/chunker.py`). Each function or method, with its
+decorators, is one chunk. A class also gets a header chunk with the lines its
+methods don't cover (signature, docstring, class attributes), and a module
+gets one chunk for its imports and other top-level code. Nested functions stay
+inside their parent. A file that doesn't parse becomes one whole-file chunk
+(15 files across all snapshots), and chunks over 50,000 characters are cut at
+a line boundary; that cap only touches generated data tables. Test files and
+vendored code are not indexed: no gold file in SWE-bench Lite is in either.
+Across the 150 snapshots this gives 1.64 million chunks.
+
+**Tokenizer** (`codelocator/tokenizer.py`). Identifiers are split on
+`snake_case` and `camelCase` boundaries and the full identifier is kept too, so
+`parseHttpDate`, `parse_http_date` and "parse the HTTP date" share terms.
+Everything is lowercased, and Python keywords, English stopwords, numbers and
+one-letter tokens are dropped. Repeated terms are kept so BM25 can count them.
+
+**BM25** (`codelocator/bm25.py`). Each chunk is indexed as its file path, its
+dotted symbol name and its code, so a report that mentions `query.py` or
+`QuerySet` matches those directly. I use `bm25s` with k1 = 1.2 and b = 0.75.
+
+**Dense retrieval** (`codelocator/dense.py`). Each chunk is embedded as its
+file path on one line followed by its code. Two models:
+
+| | all-MiniLM-L6-v2 | CodeRankEmbed |
+|---|---|---|
+| Trained for | General sentence similarity | Code search |
+| Parameters | 22M | 137M |
+| Token cap used | 256 (11% of chunks truncated) | 1024 (0.6% truncated) |
+| Query prefix | none | `Represent this query for searching relevant code: ` |
+
+Truncation keeps the start of the chunk, where the signature and docstring
+are. Vectors are normalized, so a search is one matrix product.
+
+Consecutive commits of a repository share almost all their functions: the
+1.64M chunks contain only 146.8K distinct texts. An on-disk cache
+(`codelocator/cache.py`) keys each vector by a hash of the exact text, under
+a namespace for the model and its settings, so a function is embedded once
+no matter how many snapshots contain it. This cuts the embedding work by a
+factor of 11 and made a CodeRankEmbed run over all 150 issues take about 55
+minutes from cold and 4 minutes after that.
+
+**Fusion** (`codelocator/hybrid.py`). The hybrid ranks files by reciprocal
+rank fusion:
+
+    score(f) = Σᵢ wᵢ / (60 + rankᵢ(f))
+
+summed over the component rankings that contain file f. The default `hybrid`
+fuses BM25 and CodeRankEmbed with equal weights; `hybrid-minilm` uses MiniLM
+instead. The weights and k = 60 were fixed before any run.
+
+**Report hints** (`codelocator/query.py`). Many reports point at code
+explicitly. The hint extractor pulls out traceback frames (standard and
+IPython), file paths, dotted module names, and identifiers in backticks or
+code blocks, and resolves each to files in the snapshot (suffix match on
+paths, modules to files, and the file that defines a named class or
+function). Traceback frames are weighted toward the deepest one, which is
+usually closest to the bug. The hinted files form a third ranking, which
+`hybrid-hints` fuses with weight 1 alongside BM25 and CodeRankEmbed. `hints`
+alone ranks only the hinted files.
+
+## 5. Evaluation setup
+
+For each issue the method ranks every indexed file in the snapshot, and I
+record the rank of the gold file. The metrics follow SweRank:
+
+- **Acc@k** for k = 1, 3, 5, 10: the share of issues with every gold file in
+  the top k. With one gold file per issue this is the hit rate at k.
+- **MRR:** mean of 1 / rank of the first gold file (0 if it isn't ranked).
+- **MAP:** mean average precision. With one gold file it equals MRR, so the
+  report quotes MRR only.
+
+Every run writes one JSON line per issue (`results/runs/<method>.jsonl`) with
+its metrics, top 50 files and timings. All tables are rebuilt from those
+files by `scripts/analysis.py`; `python scripts/run_all.py --tables`
+regenerates `results/tables.md` without re-running retrieval, and a clean
+clone of the repository reproduces it byte for byte.
+
+**Comparisons.** Differences between two methods are paired over the same
+issues, and I report a 95% interval from a paired bootstrap (10,000
+resamples of the 150 issues). With 150 issues, a difference of a few points
+is usually inside the interval, so I only call a difference real when its
+interval excludes zero.
+
+**Post-hoc variants.** Three kinds of runs were added after seeing the main
+results: `hybrid-hints-depth50`, the `sum3` aggregation ablation and the
+fusion-weight sweep. They are evaluated on the same issues that motivated
+them, so their numbers are optimistic, and they are marked as post-hoc
+wherever they appear.
