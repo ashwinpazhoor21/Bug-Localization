@@ -437,8 +437,10 @@ snippet or a dotted exception name, and the hint ranking puts it near the top.
 Under RRF, a file that ranks first in the hint list but far down the BM25 and
 dense lists still collects two small terms from them, enough to pass the gold
 file. In pytest-7490, both BM25 and the hybrid rank `skipping.py` 1st, but
-the report's snippet mentions `pytest.xfail`, the hints point at
-`outcomes.py`, and `hybrid-hints` drops the gold file to 12th. When the hint
+the report names `xfail`, `request` and `add_marker` in backticks, the hints
+resolve them to the files that define them (`outcomes.py`, `fixtures.py`,
+`nodes.py`), those become `hybrid-hints`' top three, and the gold file drops
+to 12th. When the hint
 is right it helps a lot: in pytest-5413 it lifts `_code/code.py` from 12th to
 3rd.
 
@@ -542,7 +544,7 @@ Next steps, roughly in order of expected value:
 - Robertson, S. and Zaragoza, H. (2009). The probabilistic relevance framework:
   BM25 and beyond. *Foundations and Trends in Information Retrieval*.
 - Suresh, T., et al. (2024). CoRNStack: High-quality contrastive data for
-  better code ranking. arXiv:2412.01007.
+  better code retrieval and reranking. arXiv:2412.01007.
 - Ye, X., Bunescu, R., and Liu, C. (2014). Learning to rank relevant files for
   bug reports using domain knowledge. *FSE*.
 - Zhou, J., Zhang, H., and Lo, D. (2012). Where should the bugs be fixed? More
