@@ -314,8 +314,9 @@ It does not hold. The hybrid's MRR gain over BM25 is +9.7 on low-overlap
 reports, +6.5 on mid and +10.1 on high; CodeRankEmbed alone shows the same
 shape (+8.0 / +4.0 / +11.4). The intervals overlap heavily, so the data can't
 say the gain varies with overlap at all, but if anything it is larger on
-high-overlap reports. Low-overlap reports are hard for every method: the best
-reaches 40% Acc@1 there, against 70% or more on high-overlap reports.
+high-overlap reports. Low-overlap reports are hard for every method: the best of
+the main methods reaches 40% Acc@1 there, against 70 to 72% for the hybrid and
+CodeRankEmbed on high-overlap reports.
 
 ### 6.4 Removing the easy cases
 
@@ -380,3 +381,170 @@ fusing with hints (`hybrid-hints-depth50`) gives Acc@1 52.0, Acc@5 85.3 and
 MRR 66.4, the best of any run, but it was designed after looking at the
 hint failures and it still loses to the plain hybrid on the 107 hard reports
 (Acc@1 39.3 vs 42.1).
+
+## 7. Discussion
+
+### 7.1 The hypothesis
+
+The hypothesis holds only in its weak form. Fusion is a large and reliable
+improvement over BM25 (+10.7 Acc@5, gold ranked higher on 68 issues and lower
+on 15), but most of that improvement already comes from the code embedding
+model on its own, and it is not concentrated on reports with little word
+overlap. The picture depends on the dense model: with the weaker MiniLM,
+fusion beats both of its parts (48.0 Acc@1 against 43.3 and 35.3), so fusion
+pays off most when the two rankings are of similar quality.
+
+Why doesn't the low-overlap third favor the dense model? Overlap is measured
+against the whole gold file, and a low score usually means the report is
+about *behavior* ("the subplot remains visible") while the fix is in a file
+whose vocabulary is about *mechanism*. Neither retriever bridges that well. In
+matplotlib-23314, BM25 ranks the gold file `mplot3d/axes3d.py` 190th because
+the report's words (`set_visible`, `subplot`, `projection`) all match
+`pyplot.py` and examples first; CodeRankEmbed ranks it 2nd. The cases like
+this are real (CodeRankEmbed finds the gold file in its top 3 while BM25 misses
+the top 10 on 10 issues; the reverse happens on 3), but they are spread across
+all three overlap thirds.
+
+### 7.2 Where fusion helps and where it costs
+
+Fusion works through agreement. In django-12125 ("makemigrations produces
+incorrect path for inner classes"), BM25 ranks the gold file
+`migrations/serializer.py` 11th, behind three migration files whose names
+match the report, and CodeRankEmbed ranks it 2nd. The serializer is the only
+file near the top of both lists, so the hybrid ranks it 1st. The opposite case
+is a file that one retriever ranks very high and the other doesn't rank at
+all: fusion pulls it down, which is what happens on the traceback reports,
+where CodeRankEmbed alone is 12 points better at Acc@1.
+
+Part of the hybrid's small Acc@1 deficit against CodeRankEmbed is an artifact
+of RRF. With equal weights, a file ranked 1st by BM25 and 2nd by the dense
+model scores exactly the same as the reverse, 1/61 + 1/62. In the hybrid run,
+the top two files tie this way on 15 issues; the gold file is in the pair in
+14 of them and wins the tie (broken by file name) in only 4. Breaking ties by
+either component's rank instead gives 52.0 or 52.7 Acc@1, both above
+CodeRankEmbed alone, and any unequal weighting removes the ties too, which
+explains why both directions of the weight sweep beat 1 / 1. I left the main
+runs as they were, since the tie rule was chosen before the runs and changing
+it now would be tuning on the test set, but a real deployment should break
+ties by the stronger component.
+
+### 7.3 Why hints hurt Acc@1
+
+Adding the hints as a third ranking raised Acc@5 by 2 points but lowered Acc@1
+by 1.3. Looking at the losses, the hinted file was most often a package
+`__init__.py` or an exceptions module, resolved from an import line in a code
+snippet or a dotted exception name, and the hint ranking puts it near the top.
+Under RRF, a file that ranks first in the hint list but far down the BM25 and
+dense lists still collects two small terms from them, enough to pass the gold
+file. In pytest-7490, both BM25 and the hybrid rank `skipping.py` 1st, but
+the report's snippet mentions `pytest.xfail`, the hints point at
+`outcomes.py`, and `hybrid-hints` drops the gold file to 12th. When the hint
+is right it helps a lot: in pytest-5413 it lifts `_code/code.py` from 12th to
+3rd.
+
+Cutting the other lists at depth 50 before fusing (so a hinted file that both
+retrievers place below 50 gets nothing from them) fixes much of this, but on
+the 107 reports that don't name the gold file, hints lower Acc@1 under either
+setting. The hints are useful mainly when the report already names the file,
+which is exactly when they are least needed.
+
+## 8. The tool
+
+The same retrievers are packaged as a command-line tool and a web app, so the
+project is usable on any Python repository, not just the benchmark:
+
+```bash
+cd ~/code/my-python-project
+codelocator index                       # chunk, index and embed; later runs only redo changed files
+codelocator search "Saving a model with a timezone-aware datetime raises TypeError"
+codelocator show 1                      # code of result 1, with line numbers
+python manage.py test 2>&1 | codelocator search -    # a stack trace from stdin
+codelocator ui                          # Streamlit app at http://localhost:8501
+```
+
+The index lives in `<repo>/.codelocator/` (a manifest with per-file content
+hashes, the chunks, and the embedding cache) and is added to
+`.git/info/exclude`, so `git status` stays clean. Re-indexing after an edit
+re-chunks only the changed files and embeds only new or changed functions.
+`search` prints the top files with the best-matching function and its lines,
+and `--json` adds the terms each result matched. The web app shows the same
+results with a side-by-side comparison of hybrid, CodeRankEmbed and BM25, and
+a benchmark mode that replays an issue from the subset and shows where the
+gold file ranks under each method. There is also a Python API
+(`Locator(repo).search(text, k)`).
+
+Measured on an Apple-silicon laptop, on repositories outside the evaluation
+set:
+
+| | flask | django |
+|---|---|---|
+| First `index` (hybrid) | about 11 s (468 chunks) | about 90 s (12,080 chunks) |
+| `index --method bm25` | 0.1 s | 1.1 s |
+| Hybrid search | — | about 8 s, mostly loading the model |
+| BM25 search | 0.35 s | about 2 s |
+
+On django, the query above puts `DateTimeField.get_prep_value` at #3. The
+test suite has 137 tests and runs in CI on every pull request.
+
+## 9. Limitations
+
+- **Sample size.** 150 issues with one gold file each. Most differences between
+  the stronger methods are inside their intervals, and the overlap thirds have
+  only 50 issues each.
+- **Skewed repositories.** Django is 38% of the subset and sympy 25%, so the
+  overall numbers mostly describe those two projects.
+- **Possible contamination.** The embedding models may have seen these
+  repositories, and even these fixes, during training. Removing the reports
+  that name the gold file doesn't change the order of the methods, but it
+  can't rule this out.
+- **Heuristic tags.** `names_gold_file` uses the same path and module matching
+  as the hints, and overlap counts terms over the whole gold file, so long
+  files get high overlap more easily.
+- **Post-hoc variants.** `hybrid-hints-depth50`, the sum3 runs and the weight
+  sweep were evaluated on the issues that motivated them.
+- **Scope.** File level only, Python only, and only the report text: no
+  commit history or past bug reports, which earlier work found useful.
+
+## 10. Conclusion and future work
+
+On real GitHub issues, fusing BM25 with a code embedding model is a large,
+reliable improvement over BM25 alone, but a good code embedding model gets
+most of the way there by itself, and neither approach handles reports that
+describe behavior in different words from the code much better than the
+other. The cheapest wins found here were small engineering choices, not new
+models: breaking fusion ties by the stronger retriever, summing a file's top
+chunks instead of taking only the best one, and keeping the file path in the
+indexed text.
+
+Next steps, roughly in order of expected value:
+
+1. **Function-level ranking.** The chunks already carry symbols and line
+   ranges, so ranking functions and comparing with SweRank's function-level
+   numbers is mostly evaluation work.
+2. **Reranking.** A cross-encoder over the hybrid's top 20 files, where the
+   hybrid already has the gold file 90% of the time.
+3. **A retriever trained for localization**, such as SweRankEmbed, as an upper
+   reference for what training on this task adds.
+4. **Other languages**, by chunking with tree-sitter instead of Python's `ast`.
+5. **A GitHub bot** that comments the likely files on each new issue.
+
+## References
+
+- Cormack, G. V., Clarke, C. L. A., and Büttcher, S. (2009). Reciprocal rank
+  fusion outperforms Condorcet and individual rank learning methods. *SIGIR*.
+- Jimenez, C. E., Yang, J., Wettig, A., Yao, S., Pei, K., Press, O., and
+  Narasimhan, K. (2024). SWE-bench: Can language models resolve real-world
+  GitHub issues? *ICLR*.
+- Reddy, R. G., et al. (2025). SweRank: Software issue localization with code
+  ranking. arXiv:2505.07849.
+- Reimers, N. and Gurevych, I. (2019). Sentence-BERT: Sentence embeddings using
+  Siamese BERT-networks. *EMNLP*.
+- Robertson, S. and Zaragoza, H. (2009). The probabilistic relevance framework:
+  BM25 and beyond. *Foundations and Trends in Information Retrieval*.
+- Suresh, T., et al. (2024). CoRNStack: High-quality contrastive data for
+  better code ranking. arXiv:2412.01007.
+- Ye, X., Bunescu, R., and Liu, C. (2014). Learning to rank relevant files for
+  bug reports using domain knowledge. *FSE*.
+- Zhou, J., Zhang, H., and Lo, D. (2012). Where should the bugs be fixed? More
+  accurate information retrieval-based bug localization based on bug reports.
+  *ICSE*.
