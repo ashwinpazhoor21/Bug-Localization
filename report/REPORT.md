@@ -240,3 +240,143 @@ results: `hybrid-hints-depth50`, the `sum3` aggregation ablation and the
 fusion-weight sweep. They are evaluated on the same issues that motivated
 them, so their numbers are optimistic, and they are marked as post-hoc
 wherever they appear.
+
+## 6. Results
+
+### 6.1 Overall
+
+| Method | Acc@1 | Acc@3 | Acc@5 | Acc@10 | MRR |
+|---|---|---|---|---|---|
+| BM25 | 43.3 | 65.3 | 71.3 | 80.7 | 56.2 |
+| MiniLM | 35.3 | 62.0 | 71.3 | 81.3 | 51.5 |
+| CodeRankEmbed | **51.3** | 72.7 | 78.7 | 87.3 | 64.0 |
+| Hybrid (BM25 + CodeRankEmbed) | 50.7 | 76.0 | 82.0 | **90.0** | **65.0** |
+| Hybrid + hints | 49.3 | **76.7** | **84.0** | 89.3 | 64.5 |
+| Hybrid (BM25 + MiniLM) | 48.0 | 70.0 | 78.7 | 88.0 | 61.4 |
+| Hints only | 28.7 | 42.0 | 45.3 | 48.0 | 35.5 |
+
+All numbers in %, 150 issues. Hints only ranks just the files the report
+points at, so it can't reach above 48%.
+
+![Acc@k for the five main methods](figures/acc_at_k.png)
+
+*Figure 1. Share of issues with the gold file in the top k.*
+
+Both of my baselines land near the published ones. BM25 reaches 43.3 Acc@1
+and 71.3 Acc@5, above SweRank's 38.7 and 61.7 for BM25 on Lite;
+indexing the path and symbol name with each chunk and splitting identifiers
+probably account for some of the difference. CodeRankEmbed matches the
+published Acc@1 (51.3 vs 52.6) and is 6 points lower at Acc@5 (78.7 vs 84.7).
+The subsets differ (SweRank uses 274 of the 300 issues, I use 150), so these
+are sanity checks rather than exact comparisons.
+
+The general-purpose MiniLM model is the weakest at Acc@1, below BM25, and ties
+it at Acc@5. The code model is far stronger: domain matters more than having
+"semantic" retrieval at all.
+
+### 6.2 Paired differences
+
+| Comparison | ΔAcc@1 | ΔAcc@5 | ΔMRR | Gold ranked higher / lower |
+|---|---|---|---|---|
+| CodeRankEmbed vs BM25 | +8.0 [−0.7, +16.7] | +7.3 [+0.7, +14.0] | +7.8 [+1.8, +14.0] | 59 / 34 |
+| Hybrid vs BM25 | +7.3 [+1.3, +14.0] | +10.7 [+5.3, +16.0] | +8.8 [+4.9, +12.9] | 68 / 15 |
+| Hybrid vs CodeRankEmbed | −0.7 [−7.3, +6.7] | +3.3 [−2.0, +8.7] | +1.0 [−3.7, +5.7] | 41 / 32 |
+| Hybrid + hints vs Hybrid | −1.3 [−7.3, +4.7] | +2.0 [−2.7, +7.3] | −0.4 [−4.1, +3.2] | 23 / 36 |
+
+Mean per-issue difference in points, with 95% paired bootstrap intervals.
+
+The hybrid's gain over BM25 is the most reliable result in the project: every
+interval excludes zero, and the hybrid ranks the gold file higher on 68 issues
+and lower on only 15. CodeRankEmbed alone also beats BM25, but less
+consistently (59 / 34). Against CodeRankEmbed alone, the hybrid is slightly
+ahead below the top spot and slightly behind at Acc@1, and none of those
+differences is outside its interval.
+
+### 6.3 Word overlap
+
+The second half of the hypothesis predicts the largest gain over BM25 where
+the report and the gold file share the fewest words.
+
+| Method | Acc@1 low | Acc@1 mid | Acc@1 high | MRR low | MRR mid | MRR high |
+|---|---|---|---|---|---|---|
+| BM25 | 34.0 | 38.0 | 58.0 | 45.6 | 52.3 | 70.7 |
+| CodeRankEmbed | 38.0 | 44.0 | 72.0 | 53.6 | 56.3 | 82.1 |
+| Hybrid | 40.0 | 42.0 | 70.0 | 55.4 | 58.8 | 80.8 |
+
+50 issues per third (low < 0.41 ≤ mid < 0.53 ≤ high).
+
+![MRR gain over BM25 by overlap third](figures/gain_by_overlap.png)
+
+*Figure 2. MRR gain over BM25 for the hybrid and CodeRankEmbed in each
+overlap third, with 95% paired bootstrap intervals.*
+
+It does not hold. The hybrid's MRR gain over BM25 is +9.7 on low-overlap
+reports, +6.5 on mid and +10.1 on high; CodeRankEmbed alone shows the same
+shape (+8.0 / +4.0 / +11.4). The intervals overlap heavily, so the data can't
+say the gain varies with overlap at all, but if anything it is larger on
+high-overlap reports. Low-overlap reports are hard for every method: the best
+reaches 40% Acc@1 there, against 70% or more on high-overlap reports.
+
+### 6.4 Removing the easy cases
+
+43 of the 150 reports name the gold file outright, by path, traceback frame or
+module. These could inflate every method's score, and they are also the cases
+where a model that has seen the repository during training has the most to
+gain.
+
+![Acc@1 and Acc@5 with and without the reports that name the gold file](figures/easy_removed.png)
+
+*Figure 3. Each method on all 150 issues (open circles) and on the 107 reports
+that don't name the gold file (filled circles, labeled).*
+
+| Method (107 issues) | Acc@1 | Acc@5 | MRR |
+|---|---|---|---|
+| BM25 | 38.3 | 68.2 | 51.4 |
+| CodeRankEmbed | **44.9** | 74.8 | 58.4 |
+| Hybrid | 42.1 | **78.5** | **58.7** |
+| Hybrid + hints | 35.5 | 77.6 | 54.3 |
+
+Without them, BM25, the dense models and the plain hybrids lose 4 to 9 points
+of Acc@1, and the order of the main methods stays the same. The two hint-based
+methods lose 13 to 14 points: on the hard reports, hints are mostly noise.
+
+### 6.5 Other breakdowns
+
+**Tracebacks.** On the 25 reports with a traceback, BM25 drops to 36.0 Acc@1
+(44.8 without): the frames add many identifiers that match the *calling*
+files. CodeRankEmbed does best there (72.0), and fusing with BM25 pulls it
+down to 60.0.
+
+**Repositories.** Django and sympy are 95 of the 150 issues. On django the
+hybrid has the best MRR (71.6 vs 67.7 for CodeRankEmbed); on sympy
+CodeRankEmbed alone is better (66.7 vs 62.2). Pytest (8 issues) and pylint (3)
+are hard for every method, with Acc@1 at or below 25%.
+
+### 6.6 Ablations (post-hoc)
+
+**File aggregation.** Scoring a file by the sum of its three best chunks
+instead of its single best chunk helps both retrievers: BM25 Acc@1 48.7 vs
+43.3, CodeRankEmbed 53.3 vs 51.3 and Acc@5 84.0 vs 78.7. I kept the max rule
+for the main runs to match SweRank; sum3 was not tried inside the hybrid.
+
+**Fusion weights.** Re-fusing the saved top-50 lists offline:
+
+| BM25 / CodeRankEmbed weights | Acc@1 | Acc@5 | MRR |
+|---|---|---|---|
+| 1 / 0 (BM25) | 43.3 | 71.3 | 56.2 |
+| 1 / 0.5 | 52.7 | 80.7 | 65.1 |
+| 1 / 1 (main runs) | 50.7 | 82.0 | 65.0 |
+| 1 / 1, ties broken by BM25 rank | 52.0 | 82.0 | 65.6 |
+| 1 / 1, ties broken by CodeRankEmbed rank | 52.7 | 82.0 | 65.9 |
+| 0.5 / 1 | 55.3 | 80.7 | 67.3 |
+| 0 / 1 (CodeRankEmbed) | 51.3 | 78.7 | 64.0 |
+
+Unequal weights in *either* direction beat equal weights at Acc@1, which
+points at ties rather than at one retriever deserving more weight (Section
+7.2). Picking the best row here would be tuning on the test issues.
+
+**Hint depth.** Cutting the BM25 and CodeRankEmbed lists at 50 files before
+fusing with hints (`hybrid-hints-depth50`) gives Acc@1 52.0, Acc@5 85.3 and
+MRR 66.4, the best of any run, but it was designed after looking at the
+hint failures and it still loses to the plain hybrid on the 107 hard reports
+(Acc@1 39.3 vs 42.1).
