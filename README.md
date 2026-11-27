@@ -25,6 +25,7 @@ CS 410 (Text Information Systems), Fall 2026 course project. Ashwin Pazhoor (`pa
 
 The full plan (requirements, files, hours and dates for each phase, plus design decisions and risks) is in [docs/PLAN.md](docs/PLAN.md).
 What each phase actually added (files, commits, tests and results) is in [docs/PHASES.md](docs/PHASES.md).
+The written report (draft) is [report/REPORT.md](report/REPORT.md).
 
 ## Data
 
@@ -253,7 +254,9 @@ results/
   tables.md        generated breakdown tables
   examples.md      generated worked examples
   findings.md      answer to the research question
-report/figures/  generated figures for the report
+report/
+  REPORT.md        the written report
+  figures/         generated figures for the report
 tests/           unit tests (pytest)
 docs/PLAN.md     phase plan
 docs/PRODUCT.md  what the tool looks like to a user: CLI, web app, GitHub bot
