@@ -707,6 +707,13 @@ project and reproduce every table.
 - **This document** added to the repo.
 - **Figures** (#10, Nov 25): `scripts/figures.py` draws `report/figures/acc_at_k.png`, `gain_by_overlap.png` and `easy_removed.png` from the saved runs. Regenerating them gives identical files.
 - **Report draft** (#11, Nov 26): `report/REPORT.md`, following the outline below, with every number taken from `results/tables.md`.
+- **End-to-end check** (Nov 28):
+  - Web app on django (928 files): search, re-index after an edit, compare mode and benchmark mode. Benchmark ranks match `results/runs/`.
+  - CLI on a fresh flask clone: every command, `--json`, stdin, `--include-tests`, `.codelocator.toml` excludes, a non-git folder, a file that doesn't parse, an empty folder. Bad input exits with code 2.
+  - Python API: same results as the CLI.
+  - Re-running retrieval from scratch for 41 issues (BM25, hybrid-hints, MiniLM) gives identical gold ranks and top 10s. Tables, examples and figures regenerate unchanged.
+  - Fresh environment with every extra: 137 tests pass, hybrid search and the web app work.
+- **Demo walkthrough** (#12): `docs/DEMO.md`, with app screenshots in `docs/images/`.
 
 ### Planned work
 
