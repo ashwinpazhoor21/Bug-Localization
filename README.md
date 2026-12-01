@@ -203,6 +203,20 @@ with the code. Breakdowns by repository, traceback, word overlap and with the
 easy cases removed are in [results/tables.md](results/tables.md); worked
 examples are in [results/examples.md](results/examples.md).
 
+At the function level ([results/functions.md](results/functions.md);
+`python scripts/function_eval.py`), on the 140 issues whose fix changes an
+existing function:
+
+| Method | Acc@1 | Acc@5 | Acc@10 | MRR |
+|---|---|---|---|---|
+| BM25 | 25.0 | 45.7 | 55.7 | 35.7 |
+| Dense, CodeRankEmbed | 24.3 | 47.9 | 56.4 | 36.7 |
+| Hybrid, BM25 + CodeRankEmbed | 29.3 | 50.7 | 57.9 | 42.0 |
+
+Here the hybrid is best on every metric, and its MRR gain over CodeRankEmbed
+alone (+5.3, interval +1.0 to +9.8) is the only gain over the dense model
+whose interval excludes zero.
+
 A full cold run takes about 6 minutes for MiniLM and 55 minutes for
 CodeRankEmbed on an Apple-silicon laptop (MPS), almost all of it embedding. A
 second run reads every vector from the cache and takes about 4 minutes. Hybrid
@@ -225,6 +239,7 @@ codelocator/
   dense.py       embedding retriever and per-model settings
   cache.py       on-disk embedding cache
   hybrid.py      reciprocal rank fusion of several retrievers
+  functions.py   function-level ranking and the functions a fix changes
   query.py       hints from bug reports (paths, tracebacks, identifiers) and issue tags
   overlap.py     word overlap between a report and its gold file
   aggregate.py   chunk scores to ranked files
@@ -250,12 +265,15 @@ scripts/
   analysis.py      breakdown tables -> results/tables.md
   examples.py      worked examples -> results/examples.md
   figures.py       report figures -> report/figures/
+  function_eval.py function-level evaluation -> results/functions.md
 results/
   runs/            per-issue results for each method
   issues.jsonl     per-issue tags (traceback, names gold file, overlap)
   tables.md        generated breakdown tables
   examples.md      generated worked examples
   findings.md      answer to the research question
+  function-runs/   per-issue function-level results
+  functions.md     function-level table
 report/
   REPORT.md        the written report
   figures/         generated figures for the report
