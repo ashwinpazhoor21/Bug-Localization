@@ -182,3 +182,23 @@ def test_last_search_does_not_dirty_git(capsys, git_repo):
     run(capsys, "search", "--repo", str(git_repo), "http date")
     assert (git_repo / ".codelocator" / "last_search.json").is_file()
     assert git(git_repo, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def test_search_functions_lists_functions_only(capsys, plain_repo):
+    (plain_repo / "pkg" / "cache.py").write_text(
+        "class Cache:\n    size = 10\n\n    def get(self, key):\n        return key\n\n    limit = 5\n")
+    code, out, _ = run(capsys, "search", "--repo", str(plain_repo), "--functions", "--json", "cache size get")
+    data = json.loads(out)
+    assert code == 0 and data["level"] == "function"
+    symbols = [r["symbol"] for r in data["results"]]
+    assert symbols[0] == "Cache.get" and "Cache" not in symbols
+    code, out, _ = run(capsys, "search", "--repo", str(plain_repo), "--functions", "cache size get")
+    assert "functions" in out.splitlines()[0] and "Function" in out.splitlines()[2]
+    code, out, _ = run(capsys, "show", "1", "--repo", str(plain_repo))
+    assert code == 0 and out.startswith("pkg/cache.py  ·  Cache.get  ·  lines 4-5")
+
+
+def test_search_functions_rejects_hints(capsys, plain_repo):
+    code, _, err = run(capsys, "search", "--repo", str(plain_repo), "--functions",
+                       "--method", "hints", "http date")
+    assert code == 2 and "does not score functions" in err

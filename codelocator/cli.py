@@ -2,6 +2,7 @@
 
     codelocator index [PATH]            build or update the index of a repo
     codelocator search "TEXT"           rank files for a bug report
+    codelocator search "TEXT" --functions   rank functions instead of files
     codelocator show N                  print the code of result N of the last search
     codelocator ui [PATH]               open the web app for a repo
     pytest 2>&1 | codelocator search -  read the report (a stack trace) from stdin
@@ -106,12 +107,13 @@ def _why(row: dict, limit: int = 8) -> str:
     return "matched " + ", ".join(f'"{t}"' for t in terms[:limit]) + more
 
 
-def _print_table(loc: Locator, rows: list[dict]) -> None:
-    print(f"CodeLocator · {loc.root.name} · {loc.method} · {len(loc.chunks):,} chunks\n")
+def _print_table(loc: Locator, rows: list[dict], functions: bool = False) -> None:
+    level = " · functions" if functions else ""
+    print(f"CodeLocator · {loc.root.name} · {loc.method}{level} · {len(loc.chunks):,} chunks\n")
     if not rows:
         print("  No file shares any words with the report. Try adding an error message or names.")
         return
-    header = ("#", "Score", "File", "Best match", "Lines")
+    header = ("#", "Score", "File", "Function" if functions else "Best match", "Lines")
     digits = _score_digits([r["score"] for r in rows])
     table = [(str(r["rank"]), f"{r['score']:.{digits}f}", r["file"], r["symbol"],
               f"L{r['start_line']}-{r['end_line']}") for r in rows]
@@ -140,15 +142,20 @@ def cmd_search(args: argparse.Namespace) -> int:
     if loc.missing_tests:
         print("warning: the index has no test files; run `codelocator index --include-tests`",
               file=sys.stderr)
-    results = loc.search(text, k=args.k)
+    try:
+        results = (loc.search_functions(text, k=args.k) if args.functions
+                   else loc.search(text, k=args.k))
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
     rows = _result_rows(loc, text, results)
-    out = {"repo": str(loc.root), "method": loc.method, "query": text,
-           "n_chunks": len(loc.chunks), "stale_files": stale, "results": rows}
+    out = {"repo": str(loc.root), "method": loc.method, "level": "function" if args.functions else "file",
+           "query": text, "n_chunks": len(loc.chunks), "stale_files": stale, "results": rows}
     (loc.index.dir / LAST_SEARCH).write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     if args.json:
         print(json.dumps(out, indent=2))
     else:
-        _print_table(loc, rows)
+        _print_table(loc, rows, functions=args.functions)
     return 0
 
 
@@ -265,7 +272,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--repo", default=".", help="repo folder (default: nearest indexed folder)")
     p.add_argument("--method", type=_method, default=None,
                    help=f"one of {', '.join(sorted(METHODS))} (default: {default_method()})")
-    p.add_argument("-k", type=int, default=10, help="number of files to show (default: 10)")
+    p.add_argument("-k", type=int, default=10, help="number of results to show (default: 10)")
+    p.add_argument("--functions", action="store_true",
+                   help="rank functions and methods instead of files")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--include-tests", action="store_true", help="also rank test files")
     p.set_defaults(func=cmd_search)
