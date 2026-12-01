@@ -109,6 +109,11 @@ a compare toggle that shows hybrid, CodeRankEmbed and BM25 side by side, and
 a benchmark mode that replays an issue from `subset.json` and shows where the
 fixed file ranks under each method (needs the clones in `data/repos`).
 
+![The web app comparing hybrid, CodeRankEmbed and BM25 on django](docs/images/app-compare.png)
+
+A step-by-step demo with real output (CLI, re-indexing, and all three app
+modes) is in [docs/DEMO.md](docs/DEMO.md).
+
 From Python:
 
 ```python
@@ -175,6 +180,9 @@ Reported at the file level, following the SweRank paper so numbers are comparabl
 ## Results
 
 On the 150-issue subset (all numbers in %):
+
+![Acc@k for the five main methods](report/figures/acc_at_k.png)
+
 
 | Method | Acc@1 | Acc@3 | Acc@5 | Acc@10 | MRR |
 |---|---|---|---|---|---|
@@ -261,5 +269,7 @@ tests/           unit tests (pytest)
 docs/PLAN.md     phase plan
 docs/PRODUCT.md  what the tool looks like to a user: CLI, web app, GitHub bot
 docs/PHASES.md   what each phase added: files, commits, tests, results
+docs/DEMO.md     demo walkthrough with real output
+docs/images/     screenshots of the web app
 subset.json      frozen evaluation subset
 ```
