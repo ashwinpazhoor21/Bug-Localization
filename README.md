@@ -81,7 +81,8 @@ codelocator ui                         # open the web app at http://localhost:85
 ```
 
 Options for `search`: `--method NAME` (any method in `codelocator/methods.py`;
-default `hybrid`), `-k N` (number of files, default 10), `--json`
+default `hybrid`), `-k N` (number of results, default 10), `--functions` (rank
+functions and methods instead of files; every method except `hints`), `--json`
 (machine-readable output, including matched terms per result),
 `--include-tests` (also rank test files; index them with
 `codelocator index --include-tests`), `--repo PATH` (default: nearest indexed
@@ -117,6 +118,7 @@ from codelocator import Locator
 loc = Locator("~/code/django")    # loads the saved index, or builds one
 for r in loc.search("timezone-aware datetime raises TypeError", k=5):
     print(r.file, r.best_symbol, r.score)
+loc.search_functions("timezone-aware datetime raises TypeError", k=5)   # one result per function
 ```
 
 ## Reproducing the experiments
