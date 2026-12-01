@@ -29,6 +29,14 @@ def test_best_chunk(plain_repo):
     assert c is not None and c.symbol == r.best_symbol and "def parse_http_date" in c.text
 
 
+def test_search_functions_returns_functions_with_their_chunks(plain_repo):
+    loc = Locator(plain_repo)
+    res = loc.search_functions("Parsing an HTTP date header gives the wrong value", k=3)
+    assert res[0].best_symbol == "parse_http_date"
+    assert all(loc.best_chunk(r) is not None for r in res)
+    assert len({(r.file, r.best_symbol) for r in res}) == len(res)
+
+
 def test_tests_are_searched_only_when_asked(plain_repo):
     Locator(plain_repo, include_tests=False)
     assert Locator(plain_repo, include_tests=True).missing_tests

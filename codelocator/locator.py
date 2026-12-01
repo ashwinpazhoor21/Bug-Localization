@@ -127,6 +127,17 @@ class Locator:
             return []
         return self.retriever(method).search(text, k=k)
 
+    def search_functions(self, text: str, k: int | None = 10,
+                         method: str | None = None) -> list[SearchResult]:
+        """Top-``k`` functions for a bug report: one result per function or method.
+
+        Raises ``ValueError`` for methods that can't score functions (``hints``).
+        """
+        if not self.chunks:
+            return []
+        from .functions import search_functions
+        return search_functions(self.retriever(method), text, k=k)
+
     def best_chunk(self, result: SearchResult) -> Chunk | None:
         """The chunk a result's score came from (its "best match")."""
         for c in self.index.file_chunks(result.file):
