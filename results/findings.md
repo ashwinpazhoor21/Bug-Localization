@@ -51,6 +51,18 @@ overlap.
 - **Comparison with published numbers.** BM25 (Acc@1 43.3, Acc@5 71.3) is above the SweRank paper's BM25 on all of Lite (38.7, 61.7). CodeRankEmbed matches the published Acc@1 (51.3 vs 52.6) and is 6 points lower at Acc@5 (78.7 vs 84.7). The subsets differ.
 - **Cost.** On one Apple-silicon laptop, BM25 indexes a snapshot in about 1 s. Embedding all 147K distinct chunks takes about 6 minutes with MiniLM and about 55 minutes with CodeRankEmbed; after that every run reads vectors from the cache, and a hybrid run over all 150 issues takes about 7 minutes (a CodeRankEmbed search, including encoding the report, takes about 0.1 s).
 
+## Function level
+
+`results/functions.md`, added after the file-level results (nothing tuned).
+140 issues have at least one changed function. Finding the function is much
+harder than finding the file: the hybrid puts every gold function first on
+29.3% of issues (50.7% for the file). CodeRankEmbed's lead over BM25 is gone
+at this level (MRR 36.7 vs 35.7), and the hybrid is best on every metric. It
+beats CodeRankEmbed alone on MRR by +5.3 (interval +1.0 to +9.8), the only
+gain over the dense model in this project whose interval excludes zero.
+CodeRankEmbed is close to its published function-level numbers (Acc@5 47.9
+vs 51.8); BM25 is far above SweRank's (45.7 vs 31.8).
+
 ## Limitations
 
 - 150 issues with one gold file each; most differences between the stronger methods are within noise.
