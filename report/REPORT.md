@@ -19,7 +19,9 @@ On 150 issues from SWE-bench Lite, the hybrid puts the fixed file first for
 That gain over BM25 is clear (Acc@5 +10.7, 95% interval +5.3 to +16.0), but
 the hybrid is not reliably better than CodeRankEmbed alone (Acc@1 51.3,
 Acc@5 78.7), and its gain over BM25 is not largest on reports that share few
-words with the code, which was the second half of my hypothesis. I also
+words with the code, which was the second half of my hypothesis. Ranking
+functions instead of files changes one part of that picture: there the
+hybrid beats CodeRankEmbed alone (MRR 42.0 vs 36.7, interval +1.0 to +9.8). I also
 built the system into a command-line tool and a small web app that index
 any Python repository incrementally and search it in a few seconds.
 
@@ -52,8 +54,8 @@ The contributions are:
    repository at the exact pre-fix commit straight from git objects, scores
    every method with the same metrics and saves per-issue results so every
    table can be rebuilt without re-running retrieval.
-2. A comparison of BM25, two embedding models, and their fusion, with paired
-   bootstrap intervals, a split by report/code word overlap to test the
+2. A comparison of BM25, two embedding models, and their fusion, at the file
+   and the function level, with paired bootstrap intervals, a split by report/code word overlap to test the
    second half of the hypothesis, and a version of every result with the easy
    cases (reports that name the fixed file) removed.
 3. An analysis of where fusion and report hints help and hurt, including a
@@ -235,6 +237,19 @@ resamples of the 150 issues). With 150 issues, a difference of a few points
 is usually inside the interval, so I only call a difference real when its
 interval excludes zero.
 
+**Function level.** Section 6.7 also ranks the functions themselves, the
+other level SweRank reports. A function is a function or method chunk, named
+`file::Class.method`; class headers and module-level code are left out. The
+gold functions are those whose lines the fix changes: a removed or edited line
+belongs to the function that contains it, and an added line belongs to a
+function only if the lines on both sides of it are inside that function, so a
+fix that only adds a new method has no gold function. That leaves 140 of the
+150 issues (SweRank keeps 274 of 300 by the same rule), 15 of them with more
+than one gold function, and Acc@k again needs all of them in the top k. Each
+method scores functions by their chunk score, and the hybrid fuses the two
+function rankings with the same RRF and k = 60. Nothing was tuned for this
+level, but it was added after the file-level results were known.
+
 **Post-hoc variants.** Three kinds of runs were added after seeing the main
 results: `hybrid-hints-depth50`, the `sum3` aggregation ablation and the
 fusion-weight sweep. They are evaluated on the same issues that motivated
@@ -382,6 +397,32 @@ MRR 66.4, the best of any run, but it was designed after looking at the
 hint failures and it still loses to the plain hybrid on the 107 hard reports
 (Acc@1 39.3 vs 42.1).
 
+### 6.7 Function level
+
+| Method (140 issues) | Acc@1 | Acc@5 | Acc@10 | MRR |
+|---|---|---|---|---|
+| BM25 | 25.0 | 45.7 | 55.7 | 35.7 |
+| MiniLM | 17.9 | 27.9 | 39.3 | 26.4 |
+| CodeRankEmbed | 24.3 | 47.9 | 56.4 | 36.7 |
+| Hybrid (BM25 + CodeRankEmbed) | **29.3** | **50.7** | **57.9** | **42.0** |
+| Hybrid (BM25 + MiniLM) | 20.7 | 41.4 | 56.4 | 32.8 |
+
+| Comparison | ΔAcc@1 | ΔAcc@5 | ΔMRR | First gold function higher / lower |
+|---|---|---|---|---|
+| Hybrid vs BM25 | +4.3 [−1.4, +10.0] | +5.0 [−0.7, +10.7] | +6.3 [+2.1, +10.5] | 72 / 29 |
+| Hybrid vs CodeRankEmbed | +5.0 [−0.7, +11.4] | +2.9 [−2.9, +8.6] | +5.3 [+1.0, +9.8] | 65 / 39 |
+| CodeRankEmbed vs BM25 | −0.7 [−7.9, +5.7] | +2.1 [−5.0, +9.3] | +1.0 [−4.5, +6.5] | 63 / 53 |
+
+Finding the function is much harder than finding the file: the best method
+puts every gold function first for 29% of issues, against 51% for the file.
+The order of the methods also changes. CodeRankEmbed's lead over BM25
+disappears (MRR 36.7 vs 35.7), and the hybrid is the best method on every
+metric. Its MRR gain over CodeRankEmbed alone (+5.3) is the one gain over
+the dense model in this project whose interval excludes zero. CodeRankEmbed
+is close to its published function-level numbers (Acc@5 47.9 vs 51.8, Acc@10
+56.4 vs 58.8); BM25 is far above SweRank's (45.7 vs 31.8 at Acc@5), probably
+because each chunk is indexed with its file path and symbol name.
+
 ## 7. Discussion
 
 ### 7.1 The hypothesis
@@ -393,6 +434,13 @@ model on its own, and it is not concentrated on reports with little word
 overlap. The picture depends on the dense model: with the weaker MiniLM,
 fusion beats both of its parts (48.0 Acc@1 against 43.3 and 35.3), so fusion
 pays off most when the two rankings are of similar quality.
+
+The function-level results fit that reading. Among functions, BM25 and
+CodeRankEmbed are about equally good (MRR 35.7 and 36.7) but disagree often
+(each ranks the first gold function higher on more than 50 issues), and that
+is where fusion beats both, including CodeRankEmbed by a margin outside its
+interval. At the file level, CodeRankEmbed is 8 points ahead and there is
+less for BM25 to add.
 
 Why doesn't the low-overlap third favor the dense model? Overlap is measured
 against the whole gold file, and a low score usually means the report is
@@ -472,8 +520,10 @@ re-chunks only the changed files and embeds only new or changed functions.
 and `--json` adds the terms each result matched. The web app shows the same
 results with a side-by-side comparison of hybrid, CodeRankEmbed and BM25, and
 a benchmark mode that replays an issue from the subset and shows where the
-gold file ranks under each method. There is also a Python API
-(`Locator(repo).search(text, k)`).
+gold file ranks under each method. `search --functions` ranks
+functions and methods instead of files, with the same table and `show`.
+There is also a Python API (`Locator(repo).search(text, k)` and
+`search_functions`).
 
 Measured on an Apple-silicon laptop, on repositories outside the evaluation
 set:
@@ -485,8 +535,8 @@ set:
 | Hybrid search | — | about 8 s, mostly loading the model |
 | BM25 search | 0.35 s | about 2 s |
 
-On django, the query above puts `DateTimeField.get_prep_value` at #3. The
-test suite has 137 tests and runs in CI on every pull request.
+On django, the query above puts `DateTimeField.get_prep_value` first. The
+test suite has 146 tests and runs in CI on every pull request.
 
 ## 9. Limitations
 
@@ -504,7 +554,7 @@ test suite has 137 tests and runs in CI on every pull request.
   files get high overlap more easily.
 - **Post-hoc variants.** `hybrid-hints-depth50`, the sum3 runs and the weight
   sweep were evaluated on the issues that motivated them.
-- **Scope.** File level only, Python only, and only the report text: no
+- **Scope.** Python only, and only the report text: no
   commit history or past bug reports, which earlier work found useful.
 
 ## 10. Conclusion and future work
@@ -516,19 +566,18 @@ describe behavior in different words from the code much better than the
 other. The cheapest wins found here were small engineering choices, not new
 models: breaking fusion ties by the stronger retriever, summing a file's top
 chunks instead of taking only the best one, and keeping the file path in the
-indexed text.
+indexed text. At the function level, where the two retrievers are evenly
+matched, fusion is the best method outright.
 
 Next steps, roughly in order of expected value:
 
-1. **Function-level ranking.** The chunks already carry symbols and line
-   ranges, so ranking functions and comparing with SweRank's function-level
-   numbers is mostly evaluation work.
-2. **Reranking.** A cross-encoder over the hybrid's top 20 files, where the
-   hybrid already has the gold file 90% of the time.
-3. **A retriever trained for localization**, such as SweRankEmbed, as an upper
+1. **Reranking.** A cross-encoder over the hybrid's top 20 files, where the
+   hybrid already has the gold file 90% of the time, and then over the
+   functions in those files.
+2. **A retriever trained for localization**, such as SweRankEmbed, as an upper
    reference for what training on this task adds.
-4. **Other languages**, by chunking with tree-sitter instead of Python's `ast`.
-5. **A GitHub bot** that comments the likely files on each new issue.
+3. **Other languages**, by chunking with tree-sitter instead of Python's `ast`.
+4. **A GitHub bot** that comments the likely files on each new issue.
 
 ## References
 
