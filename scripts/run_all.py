@@ -1,7 +1,7 @@
 """Run every method on the subset, then rebuild all tags, tables and examples.
 
     python scripts/run_all.py              # runs only what is missing, then writes results/*.md
-    python scripts/run_all.py --tables     # skip retrieval, only rebuild tables and examples
+    python scripts/run_all.py --tables     # skip retrieval, only rebuild tables, examples and functions.md
     python scripts/run_all.py --retag      # also recompute results/issues.jsonl
 
 Runs are resumable (see codelocator/evaluate.py), so once results/runs/ is
@@ -52,7 +52,10 @@ def main() -> None:
     for script in scripts:
         subprocess.run([sys.executable, str(ROOT / "scripts" / script)], check=True,
                        stdout=subprocess.DEVNULL)
-    print("wrote results/tables.md and results/examples.md")
+    # Function level: resumable like the file-level runs; --tables only rebuilds the table.
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "function_eval.py"),
+                    *(["--tables"] if args.tables else [])], check=True, stdout=subprocess.DEVNULL)
+    print("wrote results/tables.md, results/examples.md and results/functions.md")
 
 
 if __name__ == "__main__":
