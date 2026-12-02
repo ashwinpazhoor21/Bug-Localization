@@ -765,10 +765,18 @@ Only if time allows after Phase 8 is drafted.
 
 | Goal | Hours | What it would add |
 |---|---|---|
-| Function-level evaluation and `--functions` | 4 | Rank functions, not just files; compare with SweRank's function Acc@5/10 |
+| Function-level evaluation and `--functions` | 4 | **Done (#13, Nov 30).** Rank functions, not just files; compare with SweRank's function Acc@5/10 |
 | Cross-encoder reranking of the top 20 files | 3 | A second-stage model rescoring the hybrid's top files |
 | Second language via tree-sitter | 6 | Chunk JavaScript or Java the same way |
 | GitHub issue bot | 4–6 | A GitHub Action that comments the likely files on each new issue (`docs/PRODUCT.md`, section 3) |
+
+### Done: function level (#13, Nov 30)
+
+- `codelocator/functions.py`: `changed_lines(patch)`, `gold_functions(patch, chunks)` (the functions whose lines the fix changes; an added line counts only if both neighbors are inside the same function), `rank_functions` and `search_functions` (the hybrid fuses function rankings with the same RRF).
+- `Locator.search_functions` and `codelocator search --functions`; `show N` works on function results.
+- `scripts/function_eval.py` writes `results/function-runs/` and `results/functions.md`; `run_all.py` rebuilds the table.
+- 140 of 150 issues have a changed function (SweRank: 274 of 300). Hybrid Acc@1 29.3, Acc@5 50.7, MRR 42.0; it beats CodeRankEmbed alone on MRR by +5.3 (interval +1.0 to +9.8).
+- 9 new tests, 146 in total.
 
 ---
 
